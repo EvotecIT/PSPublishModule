@@ -164,36 +164,52 @@ public sealed partial class DotNetPublishPipelineRunner
     }
 
 
-    private void TryRenameMainExecutable(
+    private void RenameMainExecutable(
         string publishDir,
         string rid,
         string renameTo,
         IEnumerable<string> expectedIdentities)
     {
-        var isWindowsRid = rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase);
-        var desired = renameTo;
-        if (isWindowsRid && !desired.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            desired += ".exe";
-        if (!isWindowsRid && desired.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            desired = Path.GetFileNameWithoutExtension(desired);
-
+        var desired = ResolveRenamedProgramFileName(renameTo, rid);
         var candidate = ResolvePrimaryExecutable(publishDir, rid, expectedIdentities);
         if (string.IsNullOrWhiteSpace(candidate) || !File.Exists(candidate))
-            return;
+        {
+            throw new InvalidOperationException(
+                $"Publish.RenameTo is set to '{renameTo}', but the {rid} output has no program matching " +
+                $"'{string.Join("', '", expectedIdentities ?? Array.Empty<string>())}'. " +
+                "Set Publish.ExecutableIdentity to the assembly name of the published program, " +
+                "or remove RenameTo when the project does not produce one.");
+        }
 
         var dest = Path.Combine(Path.GetDirectoryName(candidate)!, desired);
-        if (string.Equals(candidate, dest, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(Path.GetFileName(candidate), desired, StringComparison.Ordinal))
             return;
 
         try
         {
-            if (File.Exists(dest)) File.Delete(dest);
+            // When only the case differs, File.Exists can find the program itself. The folder listing shows
+            // the wanted name only when it is a separate file.
+            bool occupied = string.Equals(Path.GetFileName(candidate), desired, StringComparison.OrdinalIgnoreCase)
+                ? Directory.EnumerateFiles(publishDir).Any(path => string.Equals(Path.GetFileName(path), desired, StringComparison.Ordinal))
+                : File.Exists(dest);
+            if (occupied) File.Delete(dest);
             File.Move(candidate, dest);
         }
         catch (Exception ex)
         {
-            _logger.Warn($"Failed to rename executable ({rid}). Error: {ex.Message}");
+            throw new InvalidOperationException(
+                $"Publish.RenameTo could not rename '{Path.GetFileName(candidate)}' to '{desired}' in the {rid} output. {ex.Message}",
+                ex);
         }
+    }
+
+    private static string ResolveRenamedProgramFileName(string renameTo, string rid)
+    {
+        string fileName = renameTo.Trim();
+        bool hasExeExtension = fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+        if (rid.StartsWith("win-", StringComparison.OrdinalIgnoreCase))
+            return hasExeExtension ? fileName : fileName + ".exe";
+        return hasExeExtension ? Path.GetFileNameWithoutExtension(fileName) : fileName;
     }
 
     internal static string? FindMainExecutable(string root, string rid)
@@ -261,7 +277,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 outputDir,
                 rid,
                 zipPath,
-                EnumerateEffectiveExecutableIdentities(target));
+                target);
             return zipPath;
         }
         catch (Exception ex)
@@ -291,17 +307,14 @@ public sealed partial class DotNetPublishPipelineRunner
         string outputRoot,
         string runtime,
         string archivePath,
-        IEnumerable<string> expectedIdentities)
+        DotNetPublishTargetPlan target)
     {
         if (runtime.StartsWith("win-", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        string? executablePath = ResolvePrimaryExecutable(
-            outputRoot,
-            runtime,
-            expectedIdentities);
+        string? executablePath = ResolvePublishedProgram(target, outputRoot, runtime);
         if (string.IsNullOrWhiteSpace(executablePath))
         {
             return;
@@ -314,14 +327,32 @@ public sealed partial class DotNetPublishPipelineRunner
             executablePath);
     }
 
-    internal static IEnumerable<string> EnumerateEffectiveExecutableIdentities(
-        DotNetPublishTargetPlan target)
-        => (target.ExecutableIdentities ?? Array.Empty<string>())
-            .Concat(string.IsNullOrWhiteSpace(target.Publish?.RenameTo)
-                ? Array.Empty<string>()
-                : new[] { target.Publish!.RenameTo! })
-            .Where(static identity => !string.IsNullOrWhiteSpace(identity))
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Finds the target's program in finished output, where <c>RenameTo</c> may already have changed its name.
+    /// Linux and macOS programs carry no version information, so after a rename only the new name identifies them.
+    /// </summary>
+    internal static string? ResolvePublishedProgram(
+        DotNetPublishTargetPlan target,
+        string root,
+        string rid,
+        bool recursive = false)
+    {
+        string? renameTo = target.Publish?.RenameTo;
+        if (!string.IsNullOrWhiteSpace(renameTo))
+        {
+            string fileName = ResolveRenamedProgramFileName(renameTo!, rid);
+            string[] renamed = Directory
+                .EnumerateFiles(root, "*", recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
+                .Where(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (renamed.Length > 1)
+                renamed = renamed.Where(path => string.Equals(Path.GetFileName(path), fileName, StringComparison.Ordinal)).ToArray();
+            if (renamed.Length == 1)
+                return renamed[0];
+        }
+
+        return ResolvePrimaryExecutable(root, rid, target.ExecutableIdentities, recursive);
+    }
 
     internal static string? ResolvePrimaryExecutable(
         string root,
@@ -338,20 +369,22 @@ public sealed partial class DotNetPublishPipelineRunner
         string[] candidates = FindIdentityMatchingPrimaryCandidates(
             root,
             isWindowsRid ? "*.exe" : "*",
-            requireNoExtension: !isWindowsRid,
+            requireProgramFileName: !isWindowsRid,
             expected: expected,
             recursive);
         if (candidates.Length == 0 && isWindowsRid)
             candidates = FindIdentityMatchingPrimaryCandidates(
                 root,
                 "*.dll",
-                requireNoExtension: false,
+                requireProgramFileName: false,
                 expected: expected,
                 recursive);
         if (candidates.Length > 1)
         {
             throw new InvalidOperationException(
-                $"Publish output must contain exactly one primary executable matching the configured project identity; found {candidates.Length}.");
+                $"Publish output must contain exactly one primary executable matching the configured project identity; found {candidates.Length}: " +
+                $"'{string.Join("', '", candidates.Select(path => Path.GetFileName(path)))}'. " +
+                "If an earlier publish left one of them, remove it or publish with UseStaging.");
         }
         return candidates.SingleOrDefault();
     }
@@ -359,12 +392,15 @@ public sealed partial class DotNetPublishPipelineRunner
     private static string[] FindIdentityMatchingPrimaryCandidates(
         string root,
         string pattern,
-        bool requireNoExtension,
+        bool requireProgramFileName,
         IReadOnlyCollection<string> expected,
         bool recursive)
     {
         return Directory.EnumerateFiles(root, pattern, recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
-            .Where(path => !requireNoExtension || string.IsNullOrWhiteSpace(Path.GetExtension(path)))
+            // Linux and macOS programs have no extension, but "My.Tool" looks like it has one.
+            .Where(path => !requireProgramFileName ||
+                string.IsNullOrWhiteSpace(Path.GetExtension(path)) ||
+                expected.Contains(Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
             .Where(path =>
             {
                 FileVersionInfo versionInfo = FileVersionInfo.GetVersionInfo(path);

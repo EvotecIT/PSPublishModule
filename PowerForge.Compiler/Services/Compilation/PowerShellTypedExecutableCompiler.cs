@@ -402,6 +402,7 @@ internal static class PowerShellTypedExecutableCompiler
             outputScalarization: method.OutputScalarization,
             hostedRegionSiteCount: method.HostedRegionSiteCount,
             requiresProviderCancellation: method.RequiresProviderCancellation);
+        description.GeneratedSource = method.Source;
         description.DocumentId = method.SourceSpan.DocumentId;
         description.NestedBodies = method.NestedBodies;
         description.NativeFunctionBinding = method.NativeFunctionBinding;

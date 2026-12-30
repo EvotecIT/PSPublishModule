@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -6,8 +7,6 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace PowerForge.Web;
 
@@ -88,10 +87,15 @@ public static partial class WebSiteBuilder
             var markdownFiles = EnumerateCollectionFiles(plan.RootPath, contentRoots, resolvedCollection.Input, include, exclude).ToList();
             var leafBundleRoots = BuildLeafBundleRoots(markdownFiles);
 
-            foreach (var file in markdownFiles)
+            // Files are independent of each other; results are merged in file order below.
+            var loaded = new (ContentItem? Item, FrontMatter? Matter, List<RedirectSpec> Redirects)[markdownFiles.Count];
+            RunOrdered(markdownFiles.Count, index =>
             {
+                var file = markdownFiles[index];
+                var fileRedirects = new List<RedirectSpec>();
+                loaded[index] = (null, null, fileRedirects);
                 if (PathContainment.IsWithinAny(leafBundleRoots, file, comparison: StringComparison.OrdinalIgnoreCase) && !IsLeafBundleIndex(file))
-                    continue;
+                    return;
 
                 var collectionRoot = ResolveCollectionRootForFile(plan.RootPath, contentRoots, resolvedCollection.Input, file);
                 var markdown = File.ReadAllText(file);
@@ -180,7 +184,7 @@ public static partial class WebSiteBuilder
                                 continue;
                             if (IsAliasRedirectSourceEquivalentToRoute(aliasSource, route))
                                 continue;
-                            redirects.Add(new RedirectSpec
+                            fileRedirects.Add(new RedirectSpec
                             {
                                 From = aliasSource,
                                 To = route,
@@ -209,7 +213,7 @@ public static partial class WebSiteBuilder
                     var projectInclude = perProject.Include;
                     var projectExclude = perProject.Exclude;
                     if (!MatchesFile(plan.RootPath, contentRoots, file, resolvedCollection.Input, projectInclude, projectExclude))
-                        continue;
+                        return;
                 }
                 if (!string.IsNullOrWhiteSpace(resolvedCollection.Preset) &&
                     !TryGetMetaValue(meta, "collection_preset", out _))
@@ -226,7 +230,6 @@ public static partial class WebSiteBuilder
                     Title = title,
                     Description = description,
                     Date = matter?.Date,
-                    LastModifiedUtc = ResolveContentLastModifiedUtc(plan.RootPath, file, matter, meta, resolvedCollection, gitLastModifiedCache),
                     Order = matter?.Order,
                     Slug = slugPath,
                     Tags = matter?.Tags ?? Array.Empty<string>(),
@@ -249,6 +252,17 @@ public static partial class WebSiteBuilder
                     Meta = meta,
                     Outputs = ResolveOutputs(matter?.Meta, resolvedCollection)
                 };
+                loaded[index] = (contentItem, matter, fileRedirects);
+            });
+
+            foreach (var (contentItem, matter, fileRedirects) in loaded)
+            {
+                redirects.AddRange(fileRedirects);
+                if (contentItem is null)
+                    continue;
+                // Reads the Git history once for the whole site, so it stays out of the parallel part.
+                contentItem.LastModifiedUtc = ResolveContentLastModifiedUtc(
+                    plan.RootPath, contentItem.SourcePath, matter, contentItem.Meta, resolvedCollection, gitLastModifiedCache);
                 items.Add(contentItem);
                 collectionItems.Add(contentItem);
             }
@@ -277,7 +291,7 @@ public static partial class WebSiteBuilder
         var previousProjectDataCache = BuildProjectDataCacheScope.Value;
         BuildRenderCacheScope.Value = CreateBuildRenderCache(spec, plan.RootPath);
         BuildRootPathScope.Value = plan.RootPath;
-        BuildProjectDataCacheScope.Value = new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.OrdinalIgnoreCase);
+        BuildProjectDataCacheScope.Value = new ConcurrentDictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.OrdinalIgnoreCase);
         try
         {
             var redirects = new List<RedirectSpec>();

@@ -102,7 +102,7 @@ public partial class GitHubThreadPreviewControl : UserControl
             return;
         }
 
-        var options = MarkdownRendererPresets.CreateRelaxed(string.IsNullOrWhiteSpace(BaseHref) ? null : BaseHref.Trim());
+        var options = MarkdownRendererPresets.CreateRelaxed(baseHref: string.IsNullOrWhiteSpace(BaseHref) ? null : BaseHref.Trim());
         Preview.Markdown = string.Empty;
         Preview.BodyHtml = BuildThreadHtml(options);
         Preview.DocumentTitle = string.IsNullOrWhiteSpace(DocumentTitle) ? "GitHub thread" : DocumentTitle;

@@ -9,7 +9,7 @@ public sealed partial class PowerShellCompilationSemanticOracleTests
     public async Task PackagedEntryPreservesSupportedFileRequirementsOnPinnedHosts()
     {
         var modernHost = Environment.GetEnvironmentVariable("POWERFORGE_PWSH76_PATH");
-        Assert.False(string.IsNullOrWhiteSpace(modernHost), "The exact PowerShell 7.6.6 host is required.");
+        Assert.False(string.IsNullOrWhiteSpace(modernHost), "The exact PowerShell 7.6.11 host is required.");
 
         foreach (var (requirements, includeDesktop, dependency) in new[]
                  {

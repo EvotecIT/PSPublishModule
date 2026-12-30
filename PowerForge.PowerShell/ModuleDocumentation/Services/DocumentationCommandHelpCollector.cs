@@ -4,6 +4,7 @@ using System.Linq;
 using System.Collections;
 using System.Management.Automation;
 using System.Management.Automation.Language;
+using System.Management.Automation.Runspaces;
 using System.Threading.Tasks;
 using System.Threading;
 
@@ -60,15 +61,15 @@ internal sealed class DocumentationCommandHelpCollector
         return commands.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    private string? GetHelpMarkdown(string moduleName, string command, int timeoutSeconds, CancellationToken cancellationToken)
+    private string? GetHelpMarkdown(string moduleName, string command, int timeoutSeconds, Runspace? runspace, CancellationToken cancellationToken)
     {
-        using var ps = PowerShell.Create();
+        using var ps = GetHelpParser.CreatePowerShell(runspace);
         // Use -Full for richer content; convert basic sections to markdown headings
-        ps.AddCommand("Get-Help")
+        ps.AddCommand(GetHelpParser.GetHelpCommand)
             .AddParameter("Full")
             .AddParameter("Name", command)
             .AddParameter("ErrorAction", ActionPreference.SilentlyContinue)
-            .AddCommand("Out-String");
+            .AddCommand(GetHelpParser.OutStringCommand);
         var output = GetHelpParser.InvokeHelp(ps, timeoutSeconds, cancellationToken);
         if (output == null) return "_Get-Help timed out._";
         var text = string.Join("", output.Select(p => p?.ToString()));
@@ -284,17 +285,31 @@ internal sealed class DocumentationCommandHelpCollector
         if (commands.Count == 0)
             return new List<(string, string?, int, bool)>();
 
+        var results = new HelpRenderResult[commands.Count];
+#if NETFRAMEWORK
+        // Binary modules can register a script block as an AssemblyResolve handler while they import. Windows PowerShell
+        // shares that handler across the process, and it can recurse until the stack overflows when a thread without a
+        // runspace needs an assembly, such as one opening another runspace. One runspace, opened before the module is
+        // imported, never reaches that state.
+        log?.Invoke("Rendering command help...");
+        using var runspace = RunspaceFactory.CreateRunspace();
+        runspace.Open();
+        ImportModule(moduleName, runspace, timeoutSeconds, log, cancellationToken);
+        for (var index = 0; index < commands.Count; index++)
+        {
+            results[index] = RenderCommandHelp(moduleName, commands[index], timeoutSeconds, examplesMode, examplesLayout, runspace, cancellationToken);
+        }
+#else
         var degree = Math.Max(1, Math.Min(Math.Min(Environment.ProcessorCount, commands.Count), 4));
         log?.Invoke($"Rendering command help in parallel (degree {degree})...");
-
-        var results = new HelpRenderResult[commands.Count];
         Parallel.ForEach(
             Enumerable.Range(0, commands.Count),
             new ParallelOptions { MaxDegreeOfParallelism = degree, CancellationToken = cancellationToken },
             index =>
             {
-                results[index] = RenderCommandHelp(moduleName, commands[index], timeoutSeconds, examplesMode, examplesLayout, cancellationToken);
+                results[index] = RenderCommandHelp(moduleName, commands[index], timeoutSeconds, examplesMode, examplesLayout, runspace: null, cancellationToken);
             });
+#endif
 
         var list = new List<(string, string?, int, bool)>(results.Length);
         foreach (var result in results)
@@ -310,16 +325,42 @@ internal sealed class DocumentationCommandHelpCollector
         return list;
     }
 
+#if NETFRAMEWORK
+    // Importing first keeps a slow import out of the first command's help timeout. Stopping an import part way also
+    // leaves its AssemblyResolve handler registered, so it gets a longer limit.
+    private static void ImportModule(string moduleName, Runspace runspace, int timeoutSeconds, Action<string>? log, CancellationToken cancellationToken)
+    {
+        using var ps = GetHelpParser.CreatePowerShell(runspace);
+        ps.AddCommand("Import-Module")
+            .AddParameter("Name", moduleName)
+            .AddParameter("ErrorAction", ActionPreference.Continue);
+        try
+        {
+            if (GetHelpParser.InvokeHelp(ps, Math.Max(timeoutSeconds, 120), cancellationToken) == null)
+                log?.Invoke($"[WARN]Importing {moduleName} for command help timed out.");
+            // Some failures, such as a missing required module, only write an error.
+            foreach (var error in ps.Streams.Error)
+                log?.Invoke($"Importing {moduleName} for command help reported an error: {error}");
+        }
+        catch (RuntimeException ex)
+        {
+            // Get-Help can still describe commands of a module that fails to import.
+            log?.Invoke($"Importing {moduleName} for command help failed: {ex.Message}");
+        }
+    }
+#endif
+
     private HelpRenderResult RenderCommandHelp(
         string moduleName,
         string cmd,
         int timeoutSeconds,
         ExamplesMode examplesMode,
         ExamplesLayout examplesLayout,
+        Runspace? runspace,
         CancellationToken cancellationToken)
     {
         var messages = new List<string>();
-        var parser = new GetHelpParser();
+        var parser = new GetHelpParser(runspace);
         string? content = null;
         var structured = false;
         var model = parser.Parse(cmd, timeoutSeconds, examplesMode, cancellationToken);
@@ -332,7 +373,7 @@ internal sealed class DocumentationCommandHelpCollector
         else
         {
             // Fallback to raw Get-Help text -> markdown
-            content = GetHelpMarkdown(moduleName, cmd, timeoutSeconds, cancellationToken);
+            content = GetHelpMarkdown(moduleName, cmd, timeoutSeconds, runspace, cancellationToken);
         }
         cancellationToken.ThrowIfCancellationRequested();
         var lines = string.IsNullOrEmpty(content) ? 0 : content!.Split(new[] {'\n'}, StringSplitOptions.None).Length;

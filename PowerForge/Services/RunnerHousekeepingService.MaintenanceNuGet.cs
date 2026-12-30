@@ -12,33 +12,36 @@ namespace PowerForge;
 
 public sealed partial class RunnerHousekeepingService
 {
+    private static void MaintenanceHttpCache(MaintenanceRun run, string? http, string? root, int retentionMinutes)
+    {
+        if (string.IsNullOrEmpty(http) || !Directory.Exists(http)) return;
+        MaintenanceRetainOnIo(run, http!, () =>
+        {
+            foreach (var directory in Directory.EnumerateDirectories(http!))
+            {
+                if (run.Expired) break;
+                if (Path.GetFileName(directory) == MaintenanceQuarantine) continue;
+                MaintenanceRetainOnIo(run, directory, () =>
+                {
+                    MaintenancePhysicalPath(directory);
+                    foreach (var path in Directory.EnumerateFiles(directory, "*.dat"))
+                    {
+                        if (run.Expired) break;
+                        MaintenanceRetainOnIo(run, path, () =>
+                        {
+                            if (File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddMinutes(-retentionMinutes))
+                                MaintenanceIsolate(run, path, root!, directory: false, sensitive: false);
+                        });
+                    }
+                });
+            }
+        });
+    }
+
     private static void MaintenanceNuGet(MaintenanceRun run)
     {
-        var http = run.Spec.NuGetHttpCachePath;
-        if (!string.IsNullOrEmpty(http) && Directory.Exists(http))
-        {
-            MaintenanceRetainOnIo(run, http!, () =>
-            {
-                foreach (var directory in Directory.EnumerateDirectories(http))
-                {
-                    if (run.Expired) break;
-                    if (Path.GetFileName(directory) == MaintenanceQuarantine) continue;
-                    MaintenanceRetainOnIo(run, directory, () =>
-                    {
-                        MaintenancePhysicalPath(directory);
-                        foreach (var path in Directory.EnumerateFiles(directory, "*.dat"))
-                        {
-                            if (run.Expired) break;
-                            MaintenanceRetainOnIo(run, path, () =>
-                            {
-                                if (File.GetLastWriteTimeUtc(path) < DateTime.UtcNow.AddMinutes(-30))
-                                    MaintenanceIsolate(run, path, http!, directory: false, sensitive: false);
-                            });
-                        }
-                    });
-                }
-            });
-        }
+        // NuGet revalidates downloads after thirty minutes, so a restore only downloads older entries again when it needs them.
+        MaintenanceHttpCache(run, run.Spec.NuGetHttpCachePath, run.Spec.NuGetHttpCachePath, retentionMinutes: 30);
         var packages = run.Spec.NuGetPackagesPath;
         if (!run.Deep || string.IsNullOrEmpty(packages) || !Directory.Exists(packages)) return;
         if (string.IsNullOrEmpty(run.Spec.NuGetScratchPath) || !PathsEqual(run.Spec.NuGetScratchPath!, NuGetEnvironment.GetFolderPath(NuGetFolderPath.Temp)))

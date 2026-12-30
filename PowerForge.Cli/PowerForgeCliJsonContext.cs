@@ -51,6 +51,7 @@ namespace PowerForge.Cli;
 [JsonSerializable(typeof(PowerShellCompilationExplanation))]
 [JsonSerializable(typeof(PowerShellCompilationBuildResult))]
 [JsonSerializable(typeof(PowerShellCompilationFailure))]
+[JsonSerializable(typeof(PowerShellDynamicCliResult))]
 [JsonSerializable(typeof(PowerShellCompilationTargetContract))]
 [JsonSerializable(typeof(PowerShellCompilationCensusResult))]
 [JsonSerializable(typeof(PowerShellCompilationProjectManifest))]

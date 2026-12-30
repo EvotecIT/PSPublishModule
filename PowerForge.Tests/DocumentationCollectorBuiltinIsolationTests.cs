@@ -47,6 +47,7 @@ public sealed class DocumentationCollectorBuiltinIsolationTests
             File.WriteAllText(
                 scriptPath,
                 "param([string]$ManifestPath, [string]$OutputPath)" + Environment.NewLine +
+                StopOnError + Environment.NewLine +
                 EmbeddedScripts.Load("Scripts/Documentation/Export-HelpJson.Protocol.ps1") +
                 Environment.NewLine + "try {" + Environment.NewLine +
                 "$getDocumentedModuleCommands = (Microsoft.PowerShell.Core\\Get-Command GetDocumentedModuleCommands -CommandType Function).ScriptBlock" + Environment.NewLine +
@@ -61,7 +62,7 @@ public sealed class DocumentationCollectorBuiltinIsolationTests
                     scriptPath,
                     new[] { Path.Combine(root, moduleName + ".psd1"), outputPath },
                     TimeSpan.FromSeconds(20)));
-            Assert.Equal(0, run.ExitCode);
+            AssertScriptSucceeded(run);
             Assert.Equal(exportedNames, File.ReadAllLines(outputPath));
         }
         finally
@@ -109,12 +110,13 @@ public sealed class DocumentationCollectorBuiltinIsolationTests
             File.WriteAllText(
                 scriptPath,
                 "param([string]$ManifestPath, [string]$OutputPath)" + Environment.NewLine +
+                StopOnError + Environment.NewLine +
                 EmbeddedScripts.Load("Scripts/Documentation/Export-HelpJson.Protocol.ps1") +
                 Environment.NewLine + "try {" + Environment.NewLine +
                 "$getParameterNames = (Microsoft.PowerShell.Core\\Get-Command GetDocumentationParameterNames -CommandType Function).ScriptBlock" + Environment.NewLine +
                 "$module = Microsoft.PowerShell.Core\\Import-Module -Name $ManifestPath -Force -PassThru -Function '*' -Cmdlet '*' -Alias '__none__' -Variable '__none__'" + Environment.NewLine +
                 "$command = Microsoft.PowerShell.Core\\Get-Command Get-ParameterKeysFixture -CommandType Function" + Environment.NewLine +
-                "$names = @(& $getParameterNames $command @())" + Environment.NewLine +
+                "$names = @(& $getParameterNames $command $false)" + Environment.NewLine +
                 "[System.IO.File]::WriteAllLines($OutputPath, $names, [System.Text.UTF8Encoding]::new($false))" + Environment.NewLine +
                 "} finally { if ($module) { Microsoft.PowerShell.Core\\Remove-Module $module -Force -ErrorAction SilentlyContinue } }",
                 new UTF8Encoding(false));
@@ -124,7 +126,7 @@ public sealed class DocumentationCollectorBuiltinIsolationTests
                     scriptPath,
                     new[] { Path.Combine(root, moduleName + ".psd1"), outputPath },
                     TimeSpan.FromSeconds(20)));
-            Assert.Equal(0, run.ExitCode);
+            AssertScriptSucceeded(run);
             Assert.Equal(new[] { "Keys" }, File.ReadAllLines(outputPath));
         }
         finally
@@ -146,6 +148,7 @@ public sealed class DocumentationCollectorBuiltinIsolationTests
             File.WriteAllText(
                 scriptPath,
                 "param([string]$OutputPath)" + Environment.NewLine +
+                StopOnError + Environment.NewLine +
                 EmbeddedScripts.Load("Scripts/Documentation/Export-HelpJson.RuntimeValueHelpers.ps1") +
                 Environment.NewLine + "function global:Out-Null { throw 'Target Out-Null must not be invoked.' }" + Environment.NewLine +
                 "$tokens = [System.Collections.Generic.List[object]]::new()" + Environment.NewLine +
@@ -158,7 +161,7 @@ public sealed class DocumentationCollectorBuiltinIsolationTests
                     scriptPath,
                     new[] { outputPath },
                     TimeSpan.FromSeconds(20)));
-            Assert.Equal(0, run.ExitCode);
+            AssertScriptSucceeded(run);
             Assert.Equal("Double:1.5", File.ReadAllText(outputPath));
         }
         finally
@@ -166,6 +169,14 @@ public sealed class DocumentationCollectorBuiltinIsolationTests
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
         }
     }
+
+    // Without this, a statement-terminating error such as a failed parameter binding still exits with code 0.
+    private const string StopOnError = "$ErrorActionPreference = 'Stop'";
+
+    private static void AssertScriptSucceeded(PowerShellRunResult run)
+        => Assert.True(
+            run.ExitCode == 0,
+            $"Child script exited with code {run.ExitCode}.{Environment.NewLine}{run.StdErr}{Environment.NewLine}{run.StdOut}");
 
     private sealed class ExecutablePowerShellRunner : IPowerShellRunner
     {

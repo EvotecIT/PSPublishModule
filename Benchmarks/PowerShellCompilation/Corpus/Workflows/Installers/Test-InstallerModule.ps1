@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory)][string] $ResultPath
 )
 $ErrorActionPreference = 'Stop'
-if (-not $env:POWERFORGE_PWSH76_PATH) { throw 'Installer acceptance requires the configured pinned PowerShell 7.6.6 host.' }
+if (-not $env:POWERFORGE_PWSH76_PATH) { throw 'Installer acceptance requires the configured pinned PowerShell 7.6.11 host.' }
 $hostPath = [IO.Path]::GetFullPath($env:POWERFORGE_PWSH76_PATH)
 if (-not (Test-Path -LiteralPath $hostPath -PathType Leaf)) { throw 'The pinned host was not found.' }
 $instance = 'Test-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)

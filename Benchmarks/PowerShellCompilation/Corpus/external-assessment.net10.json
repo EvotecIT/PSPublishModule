@@ -323,7 +323,7 @@
           },
           {
             "path": "Workflows/DirectoryApplications/Locksmith/Test-Module.ps1",
-            "sha256": "d6ac8c893de54974ea3332ab8675b69f8355ad13bb1b0d94de9b2900e6e741fc"
+            "sha256": "1628288673862805c6c6ab523d7104fad533c5ea38d8b2d7e60c1c77e42fb7ad"
           }
         ],
         "fixtureScript": "Workflows/DirectoryApplications/Locksmith/Initialize-Fixture.ps1",
@@ -1368,7 +1368,7 @@
           ]
         },
         "observerScript": "Workflows/DirectoryApplications/Locksmith2/Observe-Locksmith2.ps1",
-        "observerSha256": "1bcd6abbeecfdec5baa04875ff1c32f03b5c8851e2f8187673b63b5a2e230d53",
+        "observerSha256": "b71b39068747767fe9d2724426a8d72843e925bd1250d5ab7b2a7645738aea8d",
         "observerSupport": [
           {
             "path": "Workflows/DirectoryApplications/DirectoryObserver.Common.ps1",
@@ -1400,7 +1400,7 @@
         "fixtureSupport": [
           {
             "path": "Workflows/DirectoryApplications/Locksmith2/Test-Module.ps1",
-            "sha256": "c1aab577562be947aa3e082aa5e8a7eaae4d5058efebe7b9de04fe18a134bff2"
+            "sha256": "fd1be7790eda651ae4b843ebe0432f8ff4e3be6a120f8fbbdb63b6832734559c"
           }
         ]
       },
@@ -2067,11 +2067,11 @@
           ]
         },
         "observerScript": "Workflows/Installers/Observe-PowerShellInstaller.ps1",
-        "observerSha256": "1aaf634539f4fefd81ea9df5729b0f30478f6a2e829e840a995cd76058f0ad6a",
+        "observerSha256": "a5b94cb473c0d17dff13dc5b031bcc7a29fa1e4edfe1d6de4e1e7d8b55020840",
         "observerSupport": [
           {
             "path": "Workflows/Installers/Installer.Observer.Common.ps1",
-            "sha256": "bc525206155d2c334f27893970cfeefe49348bf3073e111de0276cb4f77d5a23"
+            "sha256": "fab81a7996f50e4b735a8bbd7e1892927df886b509b199c44624978b28670c70"
           },
           {
             "path": "Workflows/Installers/InstallerRegistryScope.cs",
@@ -2079,7 +2079,7 @@
           },
           {
             "path": "Workflows/Installers/installer-payloads.json",
-            "sha256": "1650ebdd13ff89225eaed9f21f51da1e61b54704833af0f15463846a9e85fb62"
+            "sha256": "157f4ac2c8c971391a7f0abb6a74042429763d5a9ac62f30a6a6e03cabdf0a00"
           }
         ],
         "fixtureScript": "Workflows/Installers/Invoke-PowerShellInstallerFixture.ps1",
@@ -2091,11 +2091,11 @@
           },
           {
             "path": "Workflows/Installers/Serve-InstallerPayloads.ps1",
-            "sha256": "ab725874ea592c95a5137e8fcd8b927d67c69501681e3959f6af8c3c8d2638db"
+            "sha256": "70a1d352fadcb4c3173c2c494580a11ffe0275bae5c5fb20d6e566735c48a3d0"
           },
           {
             "path": "Workflows/Installers/Test-InstallerModule.ps1",
-            "sha256": "718880d8f577b9ed0dbc078f8d2bb897e77cfc417b8b5aff19591935f821e5a6"
+            "sha256": "b5b2c10a769400ac87f0c904babd7c07236d6e5c1b0b14054d18b3863df9e471"
           }
         ]
       },
@@ -2336,7 +2336,7 @@
         "observerSupport": [
           {
             "path": "Workflows/Installers/Installer.Observer.Common.ps1",
-            "sha256": "bc525206155d2c334f27893970cfeefe49348bf3073e111de0276cb4f77d5a23"
+            "sha256": "fab81a7996f50e4b735a8bbd7e1892927df886b509b199c44624978b28670c70"
           },
           {
             "path": "Workflows/Installers/InstallerRegistryScope.cs",
@@ -2344,7 +2344,7 @@
           },
           {
             "path": "Workflows/Installers/installer-payloads.json",
-            "sha256": "1650ebdd13ff89225eaed9f21f51da1e61b54704833af0f15463846a9e85fb62"
+            "sha256": "157f4ac2c8c971391a7f0abb6a74042429763d5a9ac62f30a6a6e03cabdf0a00"
           }
         ],
         "fixtureScript": "Workflows/Installers/Invoke-ScoopInstallerFixture.ps1",
@@ -2356,11 +2356,11 @@
           },
           {
             "path": "Workflows/Installers/Serve-InstallerPayloads.ps1",
-            "sha256": "ab725874ea592c95a5137e8fcd8b927d67c69501681e3959f6af8c3c8d2638db"
+            "sha256": "70a1d352fadcb4c3173c2c494580a11ffe0275bae5c5fb20d6e566735c48a3d0"
           },
           {
             "path": "Workflows/Installers/Test-InstallerModule.ps1",
-            "sha256": "718880d8f577b9ed0dbc078f8d2bb897e77cfc417b8b5aff19591935f821e5a6"
+            "sha256": "b5b2c10a769400ac87f0c904babd7c07236d6e5c1b0b14054d18b3863df9e471"
           }
         ]
       },

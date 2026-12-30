@@ -2092,6 +2092,24 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             var authoring = CreateSimpleAuthoring("ProductFiles");
             authoring.Product.MajorUpgradeSchedule =
                 PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecute;
+            authoring.Product.IconPath = "Assets/app.ico";
+            authoring.Components.Add(new PowerForgeInstallerRegistryValueComponent
+            {
+                Id = "AutoStart",
+                Key = @"Software\Microsoft\Windows\CurrentVersion\Run",
+                Name = "App",
+                Value = "[INSTALLFOLDER]App.exe",
+                Condition = "AUTOSTART = 1"
+            });
+            authoring.Components.Add(new PowerForgeInstallerShortcutComponent
+            {
+                Id = "OptionalShortcut",
+                ShortcutId = "OptionalShortcutLink",
+                Name = "App",
+                Target = "[INSTALLFOLDER]App.exe",
+                RegistryKey = @"Software\Evotec\App",
+                Condition = "SHORTCUT = 1"
+            });
             authoring.ExitLaunch = new PowerForgeInstallerExitLaunch
             {
                 Text = "Open app",
@@ -2148,6 +2166,11 @@ public sealed class DotNetPublishPipelineRunnerMsiBuildTests
             Assert.Equal(
                 PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecute,
                 installerPlan.Authoring!.Product.MajorUpgradeSchedule);
+            Assert.Equal("Assets/app.ico", installerPlan.Authoring.Product.IconPath);
+            Assert.Equal("AUTOSTART = 1", installerPlan.Authoring.Components
+                .OfType<PowerForgeInstallerRegistryValueComponent>().Single(component => component.Id == "AutoStart").Condition);
+            Assert.Equal("SHORTCUT = 1", installerPlan.Authoring.Components
+                .OfType<PowerForgeInstallerShortcutComponent>().Single(component => component.Id == "OptionalShortcut").Condition);
             Assert.Equal("ProductFiles", installerPlan.HarvestComponentGroupId);
             Assert.NotNull(installerPlan.Authoring!.ExitLaunch);
             Assert.Equal("Open app", installerPlan.Authoring.ExitLaunch!.Text);

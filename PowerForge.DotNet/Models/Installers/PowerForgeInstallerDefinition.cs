@@ -122,6 +122,11 @@ public sealed class PowerForgeInstallerProduct
     /// Downgrade message shown when a newer version is installed.
     /// </summary>
     public string DowngradeErrorMessage { get; set; } = "A newer version of [ProductName] is already installed.";
+
+    /// <summary>
+    /// Optional <c>.ico</c> file shown for the product in the Windows installed apps list.
+    /// </summary>
+    public string? IconPath { get; set; }
 }
 
 /// <summary>
@@ -829,6 +834,11 @@ public sealed class PowerForgeInstallerRegistryValueComponent : PowerForgeInstal
     /// Whether the registry value is the component key path.
     /// </summary>
     public bool KeyPath { get; set; } = true;
+
+    /// <summary>
+    /// Optional MSI condition, for example <c>AUTOSTART = 1</c>. The component is installed only when it is true.
+    /// </summary>
+    public string? Condition { get; set; }
 }
 
 /// <summary>
@@ -875,4 +885,9 @@ public sealed class PowerForgeInstallerShortcutComponent : PowerForgeInstallerCo
     /// Registry value name used as component key path.
     /// </summary>
     public string RegistryValueName { get; set; } = "installed";
+
+    /// <summary>
+    /// Optional MSI condition, for example <c>AUTOSTART = 1</c>. The component is installed only when it is true.
+    /// </summary>
+    public string? Condition { get; set; }
 }

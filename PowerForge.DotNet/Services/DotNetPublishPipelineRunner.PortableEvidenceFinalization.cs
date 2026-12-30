@@ -50,10 +50,10 @@ public sealed partial class DotNetPublishPipelineRunner
             string outputDirectory = Path.GetFullPath(artefact.OutputDir);
             string primaryExecutable = !string.IsNullOrWhiteSpace(artefact.ExePath) && File.Exists(artefact.ExePath)
                 ? Path.GetFullPath(artefact.ExePath)
-                : ResolvePrimaryExecutable(
+                : ResolvePublishedProgram(
+                    target,
                     outputDirectory,
                     artefact.Runtime,
-                    target.ExecutableIdentities,
                     recursive: artefact.Category == DotNetPublishArtefactCategory.Bundle)
                   ?? throw new InvalidOperationException(
                       $"Signed portable artifact '{artefact.Target}' no longer contains its primary executable.");

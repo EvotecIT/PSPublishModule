@@ -111,6 +111,14 @@ The gate seals compiler and packet identities, workflow receipts, observations a
 
 For a compiler test graph built with the SDK's `--artifacts-path`, pass that same root to `Build/Invoke-PowerShellCompilerGate.ps1 -ArtifactsPath $artifacts -NoBuild -EvidencePath $evidence`. The gate uses that graph's net10 CLI for process tests and the strict corpus. Direct test runners can select the same prebuilt CLI with the test-only `POWERFORGE_TEST_CLI_ASSEMBLY_PATH` environment variable; an invalid configured path fails instead of selecting another build.
 
+## Nightly compiler tests
+
+Pull requests run a focused selection of compiler tests. `.github/workflows/compiler-nightly.yml` runs all of them every night and keeps one GitHub issue, "Nightly compiler tests are failing", with the current list. The issue gets a comment when something new fails and closes when everything passes. Run the same selection locally after a Release build of `PowerForge.Tests`, optionally narrowed with `-Filter`:
+
+```powershell
+./Build/Invoke-PowerShellCompilerTests.ps1 -Name local -ResultsPath $results -Part 1 -PartCount 8
+```
+
 ## Diagnose a failed attempt
 
 | Symptom | Next action |

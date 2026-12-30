@@ -14,19 +14,19 @@ namespace PSPublishModule;
 ///   <summary>Export HTML using only local documentation</summary>
 ///   <prefix>PS&gt; </prefix>
 ///   <code>Show-ModuleDocumentation -Name EFAdminManager</code>
-///   <para>Builds a single HTML page with tabs for README, CHANGELOG, LICENSE, Internals\Docs, Commands, and Dependencies.</para>
+///   <para>Builds a single, searchable HTML file with a page for the README, each command, the Internals\Docs documents, the dependencies, the CHANGELOG and the LICENSE.</para>
 /// </example>
 /// <example>
 ///   <summary>Include remote docs (branch and paths from manifest)</summary>
 ///   <prefix>PS&gt; </prefix>
 ///   <code>Show-ModuleDocumentation -Name EFAdminManager -Online</code>
-///   <para>Fetches repository docs and standard tabs in addition to local content. Requires ProjectUri in the module manifest.</para>
+///   <para>Fetches repository docs and the standard documents in addition to local content. Requires ProjectUri in the module manifest.</para>
 /// </example>
 /// <example>
 ///   <summary>Prefer remote versions and scope docs to a subfolder</summary>
 ///   <prefix>PS&gt; </prefix>
 ///   <code>Show-ModuleDocumentation -Name EFAdminManager -Online -Mode PreferRemote -RepositoryPaths 'Docs/en-US'</code>
-///   <para>Remote README/CHANGELOG take precedence. Only documents under Docs/en-US are added to the Documentation tab.</para>
+///   <para>Remote README/CHANGELOG take precedence. Only documents under Docs/en-US are added to the Documentation group.</para>
 /// </example>
 /// <example>
 ///   <summary>Point directly at an unpacked module root</summary>
@@ -482,7 +482,7 @@ public sealed partial class ShowModuleDocumentationCommand : PSCmdlet
         }
 
         WriteVerbose(meta.SkipDependencies ? "Skipping dependency processing." : $"Dependencies discovered: {meta.Dependencies.Count}");
-        WriteVerbose(meta.SkipCommands ? "Skipping Commands tab." : $"Commands will be rendered (max {meta.MaxCommands}, per-help timeout {meta.HelpTimeoutSeconds}s).");
+        WriteVerbose(meta.SkipCommands ? "Skipping commands." : $"Commands will be rendered (max {meta.MaxCommands}, per-help timeout {meta.HelpTimeoutSeconds}s).");
 
         // Always export HTML (Word can be added later). If no path provided, write to temp.
         var open = Open.IsPresent && !DoNotShow.IsPresent;

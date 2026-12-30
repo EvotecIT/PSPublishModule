@@ -51,6 +51,7 @@ $EvidencePath = [IO.Path]::GetFullPath($EvidencePath)
 New-Item -ItemType Directory -Path $EvidencePath -Force | Out-Null
 $requiredFamilies = @{
     'project removed-target recovery' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Project_OfflineRestoreAuthenticatesRemovedTargetsBeforeRequalifyingCurrentSelection*'
+    'compiled script parity' = 'PowerForge.Tests.PowerShellDynamicCompilationTests.CompiledScriptWritesWhatPowerShellWrites*'
     'empty executable entry' = 'PowerForge.Tests.PowerShellCompilationArtifactHardeningTests.Build_EmptyExecutableEntryPointExitsWithoutOutput*'
     'corpus performance disposition' = 'PowerForge.Tests.PowerShellCompilationArtifactHardeningTests.PublicCorpusPerformancePolicyRecordsOnlyKnownTimingBudgets*'
     'Linux runtime storage' = 'PowerForge.Tests.PowerShellCompilationArtifactHardeningTests.CorpusTimingRejectsWindowsMountedOrUnknownLinuxRuntime*'
@@ -109,7 +110,7 @@ $windowsRequiredFamilies = @{
     'native owned declarations' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Build_HybridNativeScriptRootPreservesOwnedFunctionDeclarations*'
     'project offline recovery integrity' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Project_OfflineRestoreRejectsTamperedHistoricalEnvironmentAfterInvocationEdit*'
     'project declared test invocation' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Project_TestAndInstallUseDeclaredArgumentsAndWorkingDirectoryWithRevisionBoundEvidence*'
-    'project clean legacy import errors' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Project_CleanLegacyModuleImportCannotAcceptDeepPayloadErrors*'
+    'project clean legacy import errors' = 'PowerForge.Tests.PowerShellCompilationProjectModuleImportTests.Project_CleanLegacyModuleImportCannotAcceptDeepPayloadErrors*'
     'project legacy payload path' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Project_LegacyModuleInstallRejectsDeepPayloadBeforeCreatingInstallation*'
     'native source load timing' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Project_NativeScriptClosureLoadsAtAuthoredPointWithArgumentsAndWorkingDirectory*'
     'native source operand integrity' = 'PowerForge.Tests.PowerShellCompilationArtifactBuilderTests.Build_NativeScriptClosureRejectsLiveJoinPathReplacementToExternalOrWrongEmbeddedFile*'

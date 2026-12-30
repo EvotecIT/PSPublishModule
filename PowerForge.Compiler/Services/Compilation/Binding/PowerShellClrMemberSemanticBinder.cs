@@ -257,6 +257,15 @@ internal static partial class PowerShellClrMemberSemanticBinder
             new PowerShellTypeFact(boundResultType, PowerShellTypeFactProvenance.Inferred, "The semantic binder resolved one target-compatible CLR field or property, including PowerShell null propagation."));
     }
 
+    /// <summary>
+    /// The live PSVersion is Object only because its CLR type differs between hosts. PowerShell
+    /// supplies it unwrapped and not null, so its parameterless ToString has one virtual target on every host.
+    /// A script that replaces the PSVersion entry with its own extended object is outside this contract.
+    /// </summary>
+    private static bool IsPowerShellVersionText(PowerShellBoundExpression receiver, string name, InvokeMemberExpressionAst syntax)
+        => receiver is PowerShellBoundRuntimeStateExpression { Kind: PowerShellRuntimeStateIntrinsicKind.PSVersion } &&
+           name.Equals(nameof(ToString), StringComparison.OrdinalIgnoreCase) && syntax.Arguments is not { Count: > 0 };
+
     internal static PowerShellBoundExpression? BindInvocation(
         ParsedSourceDocument document,
         InvokeMemberExpressionAst syntax,
@@ -281,7 +290,8 @@ internal static partial class PowerShellClrMemberSemanticBinder
         if (!target.IsStatic && target.Type == typeof(PSObject))
             return Reject(diagnostics, "PSB2612", "PSCustomObject method invocation requires preservation of adapted-object identity and remains on the PowerShell runtime path.", span);
         if (!target.IsStatic && target.Type == typeof(object) &&
-            target.Receiver!.Type.Provenance != PowerShellTypeFactProvenance.Int32OrDouble)
+            target.Receiver!.Type.Provenance != PowerShellTypeFactProvenance.Int32OrDouble &&
+            !IsPowerShellVersionText(target.Receiver, name, syntax))
             return Reject(diagnostics, "PSB2624", "Method invocation on an open Object receiver requires runtime receiver unwrapping, member lookup, and overload selection; it remains on the PowerShell runtime path.", span);
 
         var argumentSyntax = syntax.Arguments?.ToArray() ?? Array.Empty<ExpressionAst>();

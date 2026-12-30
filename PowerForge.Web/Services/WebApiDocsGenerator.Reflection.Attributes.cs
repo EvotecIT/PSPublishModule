@@ -66,8 +66,8 @@ public static partial class WebApiDocsGenerator
     {
         var value = arg.Value;
         if (value is null) return "null";
-        if (value is string s) return $"\"{s}\"";
-        if (value is char c) return $"'{c}'";
+        if (value is string s) return FormatStringLiteral(s);
+        if (value is char c) return FormatCharLiteral(c);
         if (value is bool b) return b ? "true" : "false";
         if (value is Type t) return $"typeof({GetReadableTypeName(t)})";
         if (value is IReadOnlyCollection<CustomAttributeTypedArgument> list)
@@ -337,12 +337,29 @@ public static partial class WebApiDocsGenerator
         if (value is null) return "null";
         return value switch
         {
-            string s => $"\"{s}\"",
-            char c => $"'{c}'",
+            string s => FormatStringLiteral(s),
+            char c => FormatCharLiteral(c),
             bool b => b ? "true" : "false",
             _ => value.ToString() ?? string.Empty
         };
     }
+
+    private static string FormatCharLiteral(char value) => "'" + (value == '\'' ? "\\'" : EscapeLiteralCharacter(value)) + "'";
+
+    private static string FormatStringLiteral(string value)
+        => "\"" + string.Concat(value.Select(static c => c == '"' ? "\\\"" : EscapeLiteralCharacter(c))) + "\"";
+
+    // As written in C# source. A raw control character does not survive in a page: a null character ends the document there.
+    private static string EscapeLiteralCharacter(char value) => value switch
+    {
+        '\\' => "\\\\",
+        '\0' => "\\0",
+        '\t' => "\\t",
+        '\n' => "\\n",
+        '\r' => "\\r",
+        _ when char.IsControl(value) || value is '\u2028' or '\u2029' => $"\\u{(int)value:X4}",
+        _ => value.ToString()
+    };
 
     private static IEnumerable<Type?> GetExportedTypesSafe(Assembly assembly)
     {

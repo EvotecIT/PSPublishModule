@@ -212,7 +212,9 @@ public static partial class WebLinkService
         if (string.IsNullOrWhiteSpace(trimmed))
             return null;
 
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        // On Linux and macOS a site path such as "/old-post/" also parses as an absolute file URI.
+        var isSitePath = trimmed.StartsWith('/') && !trimmed.StartsWith("//", StringComparison.Ordinal);
+        if (!isSitePath && Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
         {
             if (!uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
                 !uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
@@ -222,6 +224,10 @@ public static partial class WebLinkService
             return uri.AbsolutePath;
         }
 
+        // Browsers never send the fragment, so it can't be part of a redirect source.
+        var fragmentIndex = trimmed.IndexOf('#');
+        if (fragmentIndex >= 0)
+            trimmed = trimmed[..fragmentIndex];
         if (trimmed.Contains('?', StringComparison.Ordinal))
             return null;
         return trimmed.StartsWith("/", StringComparison.Ordinal) ? trimmed : "/" + trimmed.TrimStart('/');
@@ -293,10 +299,8 @@ public static partial class WebLinkService
         var normalized = path.Trim();
         if (!normalized.StartsWith("/", StringComparison.Ordinal))
             normalized = "/" + normalized.TrimStart('/');
-        if (normalized.Length > 1)
-            normalized = normalized.TrimEnd('/');
         // Legacy WordPress AMP aliases and redirect targets were slash-canonical.
-        return normalized + "/";
+        return normalized.TrimEnd('/') + "/";
     }
 
     private static void WriteLegacyAmpRedirectCsv(string outputPath, IEnumerable<LegacyAmpRedirectRow> rows)

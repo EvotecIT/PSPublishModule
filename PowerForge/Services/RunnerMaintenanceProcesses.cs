@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32.SafeHandles;
 
 namespace PowerForge;
@@ -17,6 +18,7 @@ internal sealed class RunnerMaintenanceProcess
     internal int ParentId { get; set; }
     internal string Name { get; set; } = string.Empty;
     internal string? Executable { get; set; }
+    internal string? CommandLine { get; set; }
     internal long StartTicks { get; set; }
 }
 
@@ -91,22 +93,49 @@ internal static partial class RunnerMaintenanceProcesses
         return result;
     }
 
+    /// <summary>Recognizes the reusable servers an SDK keeps running between builds. They wait for work and never start any.</summary>
     internal static bool IsIdleBuildServer(RunnerMaintenanceProcess process)
     {
-        if (!process.Name.Equals("dotnet", StringComparison.OrdinalIgnoreCase) && !process.Name.Equals("MSBuild", StringComparison.OrdinalIgnoreCase)) return false;
+        if (!new[] { "dotnet", "MSBuild", "VBCSCompiler" }.Contains(process.Name, StringComparer.OrdinalIgnoreCase)) return false;
         try
         {
-            var command = ReadCommandLine(process.Id);
-            if (command.IndexOf("VBCSCompiler.dll", StringComparison.OrdinalIgnoreCase) >= 0 && command.IndexOf("pipename", StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            return (process.Name.Equals("MSBuild", StringComparison.OrdinalIgnoreCase) || command.IndexOf("MSBuild.dll", StringComparison.OrdinalIgnoreCase) >= 0)
-                && command.IndexOf("nodemode:1", StringComparison.OrdinalIgnoreCase) >= 0
-                && command.IndexOf("nodereuse:true", StringComparison.OrdinalIgnoreCase) >= 0;
+            var command = process.CommandLine ?? ReadCommandLine(process.Id);
+            bool Has(string value) => command.IndexOf(value, StringComparison.OrdinalIgnoreCase) >= 0;
+            var node = Has("nodemode:1") && Has("nodereuse:true");
+            if (process.Name.Equals("MSBuild", StringComparison.OrdinalIgnoreCase)) return node;
+            // Recent SDKs start the compiler server from its own executable instead of dotnet VBCSCompiler.dll.
+            if (process.Name.Equals("VBCSCompiler", StringComparison.OrdinalIgnoreCase))
+                return Has("pipename") && IsSdkFile(process.Executable, "Roslyn", "bincore", Path.GetFileName(process.Executable) ?? string.Empty);
+            foreach (Match match in Regex.Matches(command, "\"(?<path>[^\"]+)\"|(?<path>[^\\s\"]+)", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100)))
+            {
+                var path = match.Groups["path"].Value;
+                if (path.EndsWith("VBCSCompiler.dll", StringComparison.OrdinalIgnoreCase)) return Has("pipename") && IsSdkFile(path, "Roslyn", "bincore", "VBCSCompiler.dll");
+                if (path.EndsWith("MSBuild.dll", StringComparison.OrdinalIgnoreCase)) return node && IsSdkFile(path, "MSBuild.dll");
+            }
+            return false;
         }
         catch { return false; }
     }
 
+    private static bool IsSdkFile(string? path, params string[] relative)
+    {
+        if (string.IsNullOrEmpty(path) || !Path.IsPathRooted(path) || !File.Exists(path)) return false;
+        var comparison = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var directory = Path.GetFullPath(path);
+        foreach (var name in Enumerable.Reverse(relative))
+        {
+            if (!string.Equals(Path.GetFileName(directory), name, comparison)) return false;
+            directory = Path.GetDirectoryName(directory) ?? string.Empty;
+        }
+        // directory is now <dotnet root>/sdk/<version>.
+        var sdk = Path.GetDirectoryName(directory);
+        var root = Path.GetDirectoryName(sdk);
+        return string.Equals(Path.GetFileName(sdk), "sdk", comparison) && !string.IsNullOrEmpty(root)
+            && (File.Exists(Path.Combine(root!, "dotnet.exe")) || File.Exists(Path.Combine(root!, "dotnet")));
+    }
+
     internal static bool IsBuildProcess(RunnerMaintenanceProcess process) =>
-        new[] { "dotnet", "MSBuild", "testhost", "vstest.console", "pwsh", "powershell", "xcodebuild" }
+        new[] { "dotnet", "MSBuild", "VBCSCompiler", "testhost", "vstest.console", "pwsh", "powershell", "xcodebuild" }
             .Contains(process.Name, StringComparer.OrdinalIgnoreCase);
 
     internal static string Run(string executable, string directory, params string[] arguments)
@@ -162,9 +191,13 @@ internal static partial class RunnerMaintenanceProcesses
         return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name.Substring(0, name.Length - 4) : name;
     }
 
+    // Linux separates arguments with NUL. Quote the ones with spaces so a path stays in one piece, as in a Windows command line.
+    internal static string JoinArguments(string value) => string.Join(" ",
+        value.TrimEnd('\0').Split('\0').Select(argument => argument.IndexOf(' ') >= 0 ? "\"" + argument + "\"" : argument));
+
     private static string ReadCommandLine(int id)
     {
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return File.ReadAllText($"/proc/{id}/cmdline").Replace('\0', ' ');
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return JoinArguments(File.ReadAllText($"/proc/{id}/cmdline"));
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return Run("ps", "/", "-p", id.ToString(), "-o", "command=");
         var process = OpenProcess(0x1000, false, id);
         if (process == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();

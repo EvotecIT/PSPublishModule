@@ -96,6 +96,9 @@ Custom and PowerShell runners write the library id on every row themselves.
   values) in setup or in a validation pass on the same input. Record the outcome
   per library (and per case where it differs) as an output validation:
   `{ "library": "ClosedXML", "case": "ReadTyped", "status": "passed", "detail": "rows=100000 sha256=…" }`.
+  When variants are checked separately, name the variant in `parameters`, such as
+  `"parameters": { "Rows": "100000" }`. The outcome and its detail then count only for
+  the cells with those values.
   A cell without a passed validation is never published.
 - Output that cannot be validated is not a comparison. Keep it as a diagnostic run.
 

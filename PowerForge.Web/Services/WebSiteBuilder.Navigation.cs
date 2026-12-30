@@ -4,8 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using PowerForge.Web;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace PowerForge.Web;
 
@@ -235,13 +233,7 @@ public static partial class WebSiteBuilder
         if (ext is ".yml" or ".yaml")
         {
             var yaml = File.ReadAllText(path);
-            var deserializer = new DeserializerBuilder()
-                .WithNamingConvention(CamelCaseNamingConvention.Instance)
-                .IgnoreUnmatchedProperties()
-                .Build();
-
-            var items = deserializer.Deserialize<List<TocItem>>(yaml);
-            return items?.ToArray() ?? Array.Empty<TocItem>();
+            return WebYaml.ReadModel<TocItem[]>(yaml) ?? Array.Empty<TocItem>();
         }
 
         return Array.Empty<TocItem>();
@@ -259,7 +251,7 @@ public static partial class WebSiteBuilder
         foreach (var item in items)
         {
             if (item is null) continue;
-            if (item.Hidden) continue;
+            if (item.Hidden == true) continue;
             var title = item.Title ?? item.Name ?? item.Href ?? item.Url ?? "Untitled";
             var menuItem = new MenuItemSpec
             {

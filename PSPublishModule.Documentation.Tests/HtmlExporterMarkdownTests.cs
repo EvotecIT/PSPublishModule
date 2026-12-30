@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Text.RegularExpressions;
+using HtmlForgeX;
 using Xunit;
 
 using PowerForge;
@@ -17,7 +19,7 @@ public class HtmlExporterMarkdownTests
             HeadingRules = DocumentationHeadingRules.H1AndH2
         };
 
-        var prepared = HtmlExporter.PrepareMarkdownForTesting(module, """
+        var prepared = Prepare(module, """
         # Title
         Text
         ## Section
@@ -32,7 +34,7 @@ public class HtmlExporterMarkdownTests
         Assert.Contains("```powershell\n# Not a heading\n```", prepared, StringComparison.Ordinal);
 
         module.HeadingRules = DocumentationHeadingRules.H1;
-        prepared = HtmlExporter.PrepareMarkdownForTesting(module, """
+        prepared = Prepare(module, """
         # Title
         Text
         ## Section
@@ -50,262 +52,167 @@ public class HtmlExporterMarkdownTests
     [Fact]
     public void Export_UsesOfficeImoMarkdownProvider_ForAlternateFences()
     {
-        var exporter = new HtmlExporter();
-        var module = new ModuleInfoModel
-        {
-            Name = "ugit",
-            Version = "1.0.0",
-            SkipCommands = true,
-            SkipDependencies = true
-        };
+        var html = Export(Document("README", """
+            ## Getting started
+            ~~~ps1
+            # Install ugit from the PowerShell Gallery
+            Install-Module ugit -Scope CurrentUser
+            ~~~
+            """));
 
-        var items = new[]
-        {
-            new DocumentItem
-            {
-                Title = "README",
-                Kind = "FILE",
-                Source = "Local",
-                Content = """
-                ## Getting started
-                ~~~ps1
-                # Install ugit from the PowerShell Gallery
-                Install-Module ugit -Scope CurrentUser
-                # Then import it.
-                Import-Module ugit -Force -PassThru
-                ~~~
-                """
-            }
-        };
-
-        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
-
-        try
-        {
-            exporter.Export(module, items, outputPath, open: false);
-
-            var html = File.ReadAllText(outputPath);
-            Assert.DoesNotContain("<p>~~~ps1</p>", html, StringComparison.Ordinal);
-            Assert.Contains("language-powershell", html, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("Install-Module ugit -Scope CurrentUser", html, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (File.Exists(outputPath))
-            {
-                File.Delete(outputPath);
-            }
-        }
+        Assert.DoesNotContain("~~~", html, StringComparison.Ordinal);
+        Assert.Matches("<pre[^>]*><code[^>]*># Install ugit from the PowerShell Gallery\\s+Install-Module ugit -Scope CurrentUser", html);
     }
 
-    [Fact]
-    public void Export_Does_Not_Trust_Raw_Html_From_Documentation_Sources()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Export_Does_Not_Trust_Raw_Html_From_Documentation_Sources(bool print)
     {
-        var exporter = new HtmlExporter();
-        var module = new ModuleInfoModel
+        var module = Module("SafeDocs");
+        module.Online = true;
+        var app = HtmlExporter.BuildApp(module, new[]
         {
-            Name = "SafeDocs",
-            Version = "1.0.0",
-            Online = true,
-            SkipCommands = true,
-            SkipDependencies = true
-        };
-        var items = new[]
-        {
-            new DocumentItem
-            {
-                Title = "README",
-                Kind = "FILE",
-                Source = "Remote",
-                Content = """
+            Document("README", """
                 <details>
                 <summary>More</summary>
                 <script>alert('unsafe')</script>
                 </details>
-                """
-            }
-        };
-        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
 
+                <img src="missing.png" onerror="alert('unsafe')">
+
+                <iframe src="https://example.org/unsafe"></iframe>
+
+                <style>body { display: none }</style>
+
+                Inline <b onclick="alert('unsafe')">markup</b> and [a link](javascript:alert('unsafe')).
+                """, source: "Remote")
+        });
+
+        var html = print ? app.ToHtml(RenderOutput.Print) : app.ToHtml();
+
+        Assert.Contains("More", html, StringComparison.Ordinal);
+        Assert.Contains("markup", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("alert('unsafe')", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("alert(&#39;unsafe&#39;)\"", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("href=\"javascript:", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<iframe", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("body { display: none }", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Export_LeavesLargeTablesOutOfThePageUntilTheirPageOpens()
+    {
+        var rows = string.Join("\n", Enumerable.Range(1, 2000).Select(row => $"| Name {row} | Value {row} |"));
+        var app = HtmlExporter.BuildApp(Module(), new[]
+        {
+            Document("README", "Readme text"),
+            Document("Large.md", "| Name | Value |\n| --- | --- |\n" + rows, kind: "DOC")
+        });
+
+        var html = app.ToHtml();
+
+        Assert.Contains("Readme text", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td>Name 2000</td>", html, StringComparison.Ordinal);
+        Assert.Contains("data-hfx-page-body", html, StringComparison.Ordinal);
+        Assert.Contains("Name 2000", app.ToHtml(RenderOutput.Print), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Export_RendersMarkdownWithoutLoadingAnythingFromTheWeb()
+    {
+        var html = Export(Document("README", """
+            # Themed Markdown
+
+            ## Setup
+
+            Use `Install-Module` for setup.
+
+            ![Status](https://example.org/badge.svg)
+            """));
+
+        Assert.Matches("<h2[^>]*>Themed Markdown</h2>", html);
+        Assert.Matches("<h3[^>]*>Setup</h3>", html);
+        Assert.Matches("<code[^>]*>Install-Module</code>", html);
+        Assert.DoesNotMatch("<(?:script|img|iframe)[^>]*\\ssrc=\"https?:", html);
+        Assert.DoesNotMatch("<link[^>]*\\shref=\"https?:", html);
+    }
+
+    [Theory]
+    [InlineData("Local", true)]
+    [InlineData("Remote", false)]
+    public void Export_ReadsPicturesOnlyFromBesideLocalDocuments(string source, bool embedded)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))).FullName;
         try
         {
-            exporter.Export(module, items, outputPath, open: false);
+            var path = Path.Combine(folder, "guide.md");
+            File.WriteAllText(path, "guide");
+            File.WriteAllBytes(Path.Combine(folder, "picture.png"), Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+            var document = Document("guide.md", "![Picture](picture.png)", source: source);
+            document.Path = path;
 
-            var html = File.ReadAllText(outputPath);
-            Assert.Contains("More", html, StringComparison.Ordinal);
-            Assert.DoesNotContain("<details>", html, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("<summary>", html, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("<script>alert('unsafe')</script>", html, StringComparison.Ordinal);
+            var html = HtmlExporter.BuildApp(Module(), new[] { document }).ToHtml(RenderOutput.Print);
+
+            Assert.Equal(embedded, html.Contains("data:image/png;base64,iVBOR", StringComparison.Ordinal));
         }
         finally
         {
-            if (File.Exists(outputPath))
-            {
-                File.Delete(outputPath);
-            }
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("https://example.org/repository/docs/")]
+    public void Export_NeverReadsLocalPicturesForRepositoryDocuments(string? baseUri)
+    {
+        var name = Guid.NewGuid().ToString("N") + ".png";
+        var picture = Path.Combine(Directory.GetCurrentDirectory(), name);
+        File.WriteAllBytes(picture, Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="));
+        try
+        {
+            var address = new Uri(picture).AbsoluteUri;
+            var document = Document("README", $"""
+                Repository words
+
+                ![inline]({name}) ![dot](./{name}) ![reference][p] ![absolute](<{picture}>) ![slashes](<{picture.Replace('\\', '/')}>) ![file]({address})
+
+                <img src="{name}" alt="raw"> <img src="{address}" alt="raw file">
+
+                [p]: {name}
+                """, source: "Remote");
+            document.Path = "README.md";
+            document.BaseUri = baseUri;
+
+            var module = Module();
+            module.Online = true;
+            var app = HtmlExporter.BuildApp(module, new[] { document });
+            var print = app.ToHtml(RenderOutput.Print);
+
+            Assert.DoesNotContain("data:image/png;base64,iVBOR", app.ToHtml(), StringComparison.Ordinal);
+            Assert.Contains("Repository words", print, StringComparison.Ordinal);
+            Assert.DoesNotContain("data:image/png;base64,iVBOR", print, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(picture);
         }
     }
 
     [Fact]
-    public void Export_Uses_Lazy_DataTables_For_Markdown_Tables()
+    public void Export_GroupsDocumentsBySourceInTheNavigation()
     {
-        var exporter = new HtmlExporter();
-        var module = new ModuleInfoModel
+        var app = HtmlExporter.BuildApp(Module(), new[]
         {
-            Name = "ugit",
-            Version = "1.0.0",
-            SkipCommands = true,
-            SkipDependencies = true
-        };
+            Document("one.md", "# One", kind: "DOC"),
+            Document("three.md", "# Three", kind: "DOC", source: "Remote"),
+            Document("two.md", "# Two", kind: "DOC")
+        });
 
-        var items = new[]
-        {
-            new DocumentItem
-            {
-                Title = "README",
-                Kind = "FILE",
-                Source = "Local",
-                Content = """
-                | Name | Value |
-                | --- | --- |
-                | One | 1 |
-                | Two | 2 |
-                """
-            }
-        };
-
-        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
-
-        try
-        {
-            exporter.Export(module, items, outputPath, open: false);
-
-            var html = File.ReadAllText(outputPath);
-            Assert.Contains("var lazy = true;", html, StringComparison.Ordinal);
-            Assert.Contains("window.htmlForgeXWhenVisible", html, StringComparison.Ordinal);
-            Assert.Contains("deferRender", html, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (File.Exists(outputPath))
-            {
-                File.Delete(outputPath);
-            }
-        }
-    }
-
-    [Fact]
-    public void Export_Adds_Module_Documentation_Markdown_Theme()
-    {
-        var exporter = new HtmlExporter();
-        var module = new ModuleInfoModel
-        {
-            Name = "ugit",
-            Version = "1.0.0",
-            SkipCommands = true,
-            SkipDependencies = true
-        };
-
-        var items = new[]
-        {
-            new DocumentItem
-            {
-                Title = "README",
-                Kind = "FILE",
-                Source = "Local",
-                Content = """
-                # Themed Markdown
-
-                ## Setup
-
-                Use `Install-Module` for setup.
-
-                ```powershell
-                Install-Module ugit -Scope CurrentUser
-                ```
-                """
-            }
-        };
-
-        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
-
-        try
-        {
-            exporter.Export(module, items, outputPath, open: false);
-
-            var html = File.ReadAllText(outputPath);
-            Assert.Contains("hfx-module-docs-markdown", html, StringComparison.Ordinal);
-            Assert.Contains(".hfx-md h2", html, StringComparison.Ordinal);
-            Assert.Contains(".hfx-md :not(pre) > code", html, StringComparison.Ordinal);
-            Assert.Contains("overflow-wrap: anywhere", html, StringComparison.Ordinal);
-            Assert.Contains("language-powershell", html, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("languages.powershell", html, StringComparison.Ordinal);
-            Assert.Contains("Themed Markdown", html, StringComparison.Ordinal);
-            Assert.Contains("Setup", html, StringComparison.Ordinal);
-            Assert.DoesNotContain("cdn.jsdelivr.net", html, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain(">## Themed Markdown<", html, StringComparison.Ordinal);
-            Assert.DoesNotContain("># Themed Markdown<", html, StringComparison.Ordinal);
-            Assert.DoesNotContain(">## Setup<", html, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (File.Exists(outputPath))
-            {
-                File.Delete(outputPath);
-            }
-        }
-    }
-
-    [Fact]
-    public void Export_Renders_Nested_Documentation_Tabs_Vertically()
-    {
-        var exporter = new HtmlExporter();
-        var module = new ModuleInfoModel
-        {
-            Name = "ugit",
-            Version = "1.0.0",
-            SkipCommands = true,
-            SkipDependencies = true
-        };
-
-        var items = new[]
-        {
-            new DocumentItem
-            {
-                Title = "One",
-                Kind = "DOC",
-                Source = "Local",
-                FileName = "one.md",
-                Content = "# One"
-            },
-            new DocumentItem
-            {
-                Title = "Two",
-                Kind = "DOC",
-                Source = "Local",
-                FileName = "two.md",
-                Content = "# Two"
-            }
-        };
-
-        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
-
-        try
-        {
-            exporter.Export(module, items, outputPath, open: false);
-
-            var html = File.ReadAllText(outputPath);
-            Assert.Contains("aria-orientation=\"vertical\"", html, StringComparison.Ordinal);
-            Assert.Contains("flex-md-column", html, StringComparison.Ordinal);
-            Assert.Contains("max-height: 70vh", html, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (File.Exists(outputPath))
-            {
-                File.Delete(outputPath);
-            }
-        }
+        Assert.Equal(new[] { "Overview", "Documentation (local): one.md, two.md", "Documentation (repository): three.md" }, Navigation(app));
     }
 
     [Theory]
@@ -313,78 +220,65 @@ public class HtmlExporterMarkdownTests
     [InlineData(true)]
     public void Export_PutsCommandsAfterReadmeAndLicenseLast(bool hasReadme)
     {
-        var module = new ModuleInfoModel { Name = "ugit", Version = "1.0.0", SkipDependencies = true };
-        var items = new[]
+        var module = Module();
+        module.SkipCommands = false;
+        var items = new List<DocumentItem>
         {
-            new DocumentItem { Title = "LICENSE", Kind = "FILE", Source = "Local", FileName = "LICENSE", Content = "License text" },
-            new DocumentItem { Title = "Links", Kind = "FILE", Content = "# Links\n- https://example.org" },
-            new DocumentItem { Title = "about_ugit", Kind = "ABOUT", Source = "Local", Content = "About text" }
-        }.ToList();
+            Document("LICENSE", "License text"),
+            new() { Title = "Links", Kind = "FILE", Content = "# Links\n- https://example.org" },
+            new() { Title = "about_ugit", Kind = "ABOUT", Source = "Local", Content = "About text" }
+        };
         if (hasReadme)
-            items.Add(new DocumentItem { Title = "README", Kind = "FILE", Source = "Local", FileName = "README.md", Content = "Readme text" });
+            items.Add(Document("README.md", "Readme text"));
+
+        var app = HtmlExporter.BuildApp(module, items, commandHelp: new[] { new DocumentationCommandHelpItem { Command = "Get-Demo", Structured = true, Help = "# Get-Demo" } });
+
+        Assert.Equal(new[] { hasReadme ? "README" : "Overview", "Commands: Get-Demo", "Links", "About: about_ugit", "LICENSE" }, Navigation(app));
+    }
+
+    [Fact]
+    public void Export_ShowsTheCommandNameOnceAndSectionNamesInSentenceCase()
+    {
+        var module = Module();
+        module.SkipCommands = false;
         var help = new[]
         {
             new DocumentationCommandHelpItem
             {
                 Command = "Get-Demo",
                 Structured = true,
-                Help = "# Get-Demo\n## SYNOPSIS\nGets NOTES.\n## RELATED LINKS\n### EXAMPLE 1\n```powershell\n@'\n## SYNOPSIS\n'@\n```\n## NOTES\nText"
+                Help = "---\nexternal help file: demo\nschema: 2.0.0\n---\n# Get-Demo\n## SYNOPSIS\nGets NOTES.\n## RELATED LINKS\n### EXAMPLE 1\n```powershell\n@'\n## SYNOPSIS\n'@\n```\n## NOTES\nText"
             }
         };
-        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
 
-        try
-        {
-            new HtmlExporter().Export(module, items, outputPath, open: false, commandHelp: help);
+        var html = HtmlExporter.BuildApp(module, Array.Empty<DocumentItem>(), commandHelp: help).ToHtml(RenderOutput.Print);
 
-            var html = File.ReadAllText(outputPath);
-            int Tab(string title)
-            {
-                var index = html.IndexOf(title + "</span>", StringComparison.Ordinal);
-                Assert.True(index >= 0, "Missing tab: " + title);
-                return index;
-            }
-            if (hasReadme)
-                Assert.True(Tab("README") < Tab("Commands"));
-            Assert.True(Tab("Commands") < Tab("Links"));
-            Assert.True(Tab("Commands") < Tab("About"));
-            Assert.True(Tab("About") < Tab("LICENSE"));
-            Assert.Contains(">Synopsis</h3>", html, StringComparison.Ordinal);
-            Assert.Contains(">Related links</h3>", html, StringComparison.Ordinal);
-            Assert.Contains(">Example 1</h4>", html, StringComparison.Ordinal);
-            Assert.Contains(">Notes</h3>", html, StringComparison.Ordinal);
-            Assert.Contains("## SYNOPSIS", html, StringComparison.Ordinal);
-            Assert.Contains("Gets NOTES.", html, StringComparison.Ordinal);
-        }
-        finally
-        {
-            if (File.Exists(outputPath))
-            {
-                File.Delete(outputPath);
-            }
-        }
+        Assert.Single(Regex.Matches(html, "Get-Demo</h[1-6]>"));
+        foreach (var heading in new[] { "Synopsis", "Related links", "Example 1", "Notes" })
+            Assert.Matches($"<h[1-6][^>]*>{heading}</h[1-6]>", html);
+        Assert.Contains("## SYNOPSIS", html, StringComparison.Ordinal);
+        Assert.Contains("Gets NOTES.", html, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Export_WithFileThatIsBothReadmeAndLicense_RendersItOnce()
+        => Assert.Equal(2, Export(Document("LICENSE-README.md", "Only once")).Split("Only once").Length);
+
+    [Fact]
+    public void Export_ShowsAModuleThatIsBothADirectAndANestedDependency()
     {
-        var module = new ModuleInfoModel { Name = "ugit", Version = "1.0.0", SkipDependencies = true, SkipCommands = true };
-        var items = new[]
-        {
-            new DocumentItem { Title = "LICENSE-README.md", Kind = "FILE", Source = "Local", FileName = "LICENSE-README.md", Content = "Only once" }
-        };
-        var outputPath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
+        var module = Module();
+        module.SkipDependencies = false;
+        module.Dependencies.Add(new DocumentationModuleDependency { Name = "Direct.Module", Version = "2.0.0", Children = { new DocumentationModuleDependency { Name = "Shared.Module", Version = "1.5.0" } } });
+        module.Dependencies.Add(new DocumentationModuleDependency { Name = "Shared.Module", Version = "1.5.0" });
 
-        try
-        {
-            new HtmlExporter().Export(module, items, outputPath, open: false);
+        var app = HtmlExporter.BuildApp(module, Array.Empty<DocumentItem>());
+        Assert.Equal(new[] { "Overview", "Dependencies: Declared, Diagram" }, Navigation(app));
 
-            Assert.Equal(2, File.ReadAllText(outputPath).Split("Only once").Length);
-        }
-        finally
-        {
-            File.Delete(outputPath);
-        }
+        var html = app.ToHtml(RenderOutput.Print);
+        Assert.Contains("Direct.Module", html, StringComparison.Ordinal);
+        Assert.Contains("Nested", html, StringComparison.Ordinal);
+        Assert.Equal(new[] { "1 Direct.Module > 2 Shared.Module (Dashed)", "0 ugit > 1 Direct.Module (Auto)", "0 ugit > 1 Shared.Module (Auto)" }.Order(StringComparer.Ordinal), DiagramEdges(html));
     }
 
     [Fact]
@@ -490,12 +384,12 @@ public class HtmlExporterMarkdownTests
             exporter.Export(module, items, outputPath, open: false);
 
             var html = File.ReadAllText(outputPath);
-            Assert.Contains("Release Overview", html, StringComparison.Ordinal);
+            Assert.Contains("Release overview", html, StringComparison.Ordinal);
             Assert.Contains("Latest Stable", html, StringComparison.Ordinal);
             Assert.Contains("Latest Preview", html, StringComparison.Ordinal);
             Assert.Contains("ugit 0.4.5.1", html, StringComparison.Ordinal);
             Assert.Contains("Fixed duplicate commit issue", html, StringComparison.Ordinal);
-            Assert.Contains("Release Downloads", html, StringComparison.Ordinal);
+            Assert.Contains("Release downloads", html, StringComparison.Ordinal);
             Assert.Contains("ugit.zip", html, StringComparison.Ordinal);
             Assert.Contains("https://github.com/StartAutomating/ugit/releases/tag/v0.4.5.1", html, StringComparison.Ordinal);
         }
@@ -585,7 +479,7 @@ public class HtmlExporterMarkdownTests
     }
 
     [Fact]
-    public void Export_Renders_Release_Body_Issue_Links_Without_Corrupt_Target_Attributes()
+    public void Export_Renders_Release_Body_Issue_Links()
     {
         var exporter = new HtmlExporter();
         var module = new ModuleInfoModel
@@ -626,10 +520,8 @@ public class HtmlExporterMarkdownTests
             exporter.Export(module, items, outputPath, open: false);
 
             var html = File.ReadAllText(outputPath);
-            Assert.DoesNotContain("target=\"<em>blank\"", html, StringComparison.Ordinal);
-            Assert.DoesNotContain("target=\"</em>blank\"", html, StringComparison.Ordinal);
-            Assert.Contains("https://github.com/StartAutomating/ugit/issues/27", html, StringComparison.Ordinal);
-            Assert.Contains("https://github.com/StartAutomating/ugit/issues/28", html, StringComparison.Ordinal);
+            Assert.Contains("href=\"https://github.com/StartAutomating/ugit/issues/27\"", html, StringComparison.Ordinal);
+            Assert.Contains("href=\"https://github.com/StartAutomating/ugit/issues/28\"", html, StringComparison.Ordinal);
         }
         finally
         {
@@ -676,10 +568,8 @@ public class HtmlExporterMarkdownTests
             exporter.Export(module, items, outputPath, open: false);
 
             var html = File.ReadAllText(outputPath);
-            Assert.DoesNotContain("language-xml", html, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("token tag", html, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("Configuration", html, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("ViewDefinitions", html, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("```", html, StringComparison.Ordinal);
+            Assert.Contains("&lt;ViewDefinitions /&gt;", html, StringComparison.Ordinal);
         }
         finally
         {
@@ -689,4 +579,45 @@ public class HtmlExporterMarkdownTests
             }
         }
     }
+
+    private static ModuleInfoModel Module(string name = "ugit")
+        => new() { Name = name, Version = "1.0.0", SkipCommands = true, SkipDependencies = true };
+
+    private static DocumentItem Document(string name, string content, string kind = "FILE", string source = "Local")
+        => new() { Title = name, FileName = name, Kind = kind, Source = source, Content = content };
+
+    private static string Export(params DocumentItem[] items)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
+        try
+        {
+            new HtmlExporter().Export(Module(), items, path, open: false);
+            return File.ReadAllText(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // Every arrow in the dependency diagram, by the level and name of its two boxes. Fails when an arrow has no box at one end.
+    private static string[] DiagramEdges(string html)
+    {
+        var levels = Regex.Matches(html, "data-cfx-source-id=\"(?<id>module-\\d+)\" data-cfx-role=\"topology-node\"[^>]*data-cfx-meta-layer=\"(?<level>\\d+)\"")
+            .ToDictionary(match => match.Groups["id"].Value, match => match.Groups["level"].Value);
+        var names = Regex.Matches(html, "data-cfx-source-id=\"(?<id>module-\\d+)-label\"[^>]*>(?<label>.*?)</g>", RegexOptions.Singleline)
+            .ToDictionary(match => match.Groups["id"].Value, match => levels[match.Groups["id"].Value] + " " + Regex.Replace(match.Groups["label"].Value, "<[^>]+>", " ").Trim().Split(' ')[0]);
+        return Regex.Matches(html, "data-edge-id=\"(?<from>module-\\d+)-(?<to>module-\\d+)\"[^>]*data-edge-line-style=\"(?<line>\\w+)\"")
+            .Select(match => $"{names[match.Groups["from"].Value]} > {names[match.Groups["to"].Value]} ({match.Groups["line"].Value})")
+            .Distinct().OrderBy(edge => edge, StringComparer.Ordinal).ToArray();
+    }
+
+    // One entry per page, or per group with its pages, in the order the reader sees them.
+    private static string[] Navigation(App app) => app.Items.Select(item => item is NavigationGroup group
+        ? group.Label + ": " + string.Join(", ", group.Items.OfType<AppPage>().Select(page => page.Title))
+        : ((AppPage)item).Title).ToArray();
+
+    // The source file, and so its literals, may have been checked out with Windows line endings.
+    private static string Prepare(ModuleInfoModel module, string markdown)
+        => HtmlExporter.PrepareMarkdownForTesting(module, markdown).ReplaceLineEndings("\n");
 }

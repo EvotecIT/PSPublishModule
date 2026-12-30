@@ -41,7 +41,13 @@ internal static class PowerShellCompilationSdkProcessEnvironment
         IReadOnlyList<string> arguments, TimeSpan timeout,
         IReadOnlyDictionary<string, string?>? environmentVariables = null)
     {
-        var environment = new Dictionary<string, string?>(StringComparer.Ordinal);
+        // A parent dotnet command leaves its own SDK paths here. The build can select another SDK, and mixing two fails.
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["MSBuildSDKsPath"] = null,
+            ["MSBuildExtensionsPath"] = null,
+            ["MSBUILD_EXE_PATH"] = null
+        };
         if (environmentVariables is not null)
         {
             foreach (var variable in environmentVariables)

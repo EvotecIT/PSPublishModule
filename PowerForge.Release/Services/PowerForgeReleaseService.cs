@@ -482,7 +482,7 @@ internal sealed partial class PowerForgeReleaseService
             }
         }
 
-        if (spec.Tools is not null && (request.PublishToolGitHub ?? spec.Tools.GitHub.Publish))
+        if (spec.Tools is not null && !UsesStandaloneToolDraft(spec, request) && (request.PublishToolGitHub ?? spec.Tools.GitHub.Publish))
         {
             if (!ValidateReleaseValidationIntegrityBeforePublication(
                     request,
@@ -1256,6 +1256,20 @@ internal sealed partial class PowerForgeReleaseService
         IncludeReleaseOutputsInSourceGuard(request, configDirectory, writtenFiles, writtenFiles);
     }
 
+    // A standalone tool draft has one tag for all runtimes. Never claim a mixed
+    // release's tag, or redirect even a partially configured per-tool destination.
+    internal static bool UsesStandaloneToolDraft(PowerForgeReleaseSpec spec, PowerForgeReleaseRequest request)
+        => request.ToolsOnly && !request.ModuleOnly && !request.PackagesOnly && !request.AppleOnly &&
+           request.PublishToolGitHub == true && request.PublishProjectGitHub is null &&
+           !request.ModuleRunMode.HasValue && spec.Module is null && spec.Packages is null && spec.AppleApps is null &&
+           spec.GitHub is { IsDraft: true, VersionSource: PowerForgeReleaseVersionSource.Assets } &&
+           spec.Tools?.GitHub is
+           {
+               Publish: false, Owner: null, Repository: null, Token: null, TokenFilePath: null,
+               TokenEnvName: null, TagTemplate: null, ReleaseNameTemplate: null,
+               IsPreRelease: false, ReplaceExistingAssets: false, GenerateReleaseNotes: true
+           };
+
     internal static bool ShouldPublishUnifiedGitHub(
         PowerForgeReleaseSpec spec,
         PowerForgeReleaseRequest request,
@@ -1268,7 +1282,7 @@ internal sealed partial class PowerForgeReleaseService
         }
 
         if (request.ToolsOnly)
-            return false;
+            return UsesStandaloneToolDraft(spec, request);
 
         if (request.PackagesOnly && request.PublishProjectGitHub == true)
             return false;

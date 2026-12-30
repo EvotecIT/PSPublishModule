@@ -573,6 +573,7 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
     [Theory]
     [InlineData("UpgradeSummaryWithoutFolderMemory", "RememberInstallFolder")]
     [InlineData("RememberedPassword", "cannot use Remember")]
+    [InlineData("RememberedRadioGroup", "Use Kind ComboBox")]
     [InlineData("AuthoredInstallFolderValue", "already remembers")]
     [InlineData("SavedValueOverwritesDirectory", "is reserved for the remembered value")]
     [InlineData("QuietActionLogsHiddenTarget", "HideTarget")]
@@ -597,6 +598,19 @@ public sealed class PowerForgeInstallerDefinitionValidatorTests
                     PropertyName = "SERVICE_PASSWORD",
                     Kind = PowerForgeInstallerInputKind.Password,
                     Remember = true
+                });
+                break;
+            case "RememberedRadioGroup":
+                // Windows Installer rejects a radio group without a fixed default (ICE34).
+                definition.Inputs.Add(new PowerForgeInstallerInput
+                {
+                    Id = "AutoStart",
+                    PropertyName = "AUTOSTART",
+                    Kind = PowerForgeInstallerInputKind.RadioGroup,
+                    DefaultValue = "1",
+                    Required = true,
+                    Remember = true,
+                    Choices = { new PowerForgeInstallerInputChoice { Value = "1", Text = "Yes" } }
                 });
                 break;
             case "AuthoredInstallFolderValue":

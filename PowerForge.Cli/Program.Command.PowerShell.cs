@@ -39,6 +39,8 @@ internal static partial class Program
                 return CommandPowerShellExplain(argv.Skip(1).ToArray(), outputJson, logger);
             if (argv[0].Equals("check", StringComparison.OrdinalIgnoreCase))
                 return CommandPowerShellCheck(argv.Skip(1).ToArray(), outputJson, logger);
+            if (argv[0].Equals("dynamic", StringComparison.OrdinalIgnoreCase))
+                return CommandPowerShellDynamic(argv.Skip(1).ToArray(), outputJson, logger);
             if (argv[0].Equals("doctor", StringComparison.OrdinalIgnoreCase))
                 return CommandPowerShellDoctor(argv.Skip(1).ToArray(), outputJson, logger);
             if (argv[0].Equals("diagnose", StringComparison.OrdinalIgnoreCase))
@@ -234,9 +236,9 @@ internal static partial class Program
             if (!string.IsNullOrWhiteSpace(baselinePath))
             {
                 var fullBaselinePath = Path.GetFullPath(baselinePath.Trim().Trim('"'));
-                baseline = JsonSerializer.Deserialize(
+                baseline = DeserializePortableCensusBaseline(
                     File.ReadAllText(fullBaselinePath),
-                    CliJson.Context.PowerShellCompilationCensusResult)
+                    Path.GetDirectoryName(fullBaselinePath)!)
                     ?? throw new InvalidDataException($"Compilation census baseline is empty: {fullBaselinePath}");
             }
 
@@ -268,7 +270,7 @@ internal static partial class Program
                 var fullWritePath = Path.GetFullPath(writeBaselinePath.Trim().Trim('"'));
                 var parent = Path.GetDirectoryName(fullWritePath);
                 if (!string.IsNullOrWhiteSpace(parent)) Directory.CreateDirectory(parent);
-                File.WriteAllText(fullWritePath, JsonSerializer.Serialize(result, CliJson.Context.PowerShellCompilationCensusResult));
+                File.WriteAllText(fullWritePath, SerializePortableCensusBaseline(result, parent!));
             }
 
             var exitCode = result.Passed ? 0 : 1;

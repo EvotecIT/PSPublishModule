@@ -39,7 +39,7 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
     }
 
     [Fact]
-    public void Build_HybridBinaryModuleRoutesDynamicVariableProviderPathToFallback()
+    public void Build_HybridBinaryModuleReadsLocalThroughDynamicVariableProviderPath()
     {
         using var fixture = ArtifactFixture.Create(
             "function Get-DynamicLocal { [int] $x = 1; [string] $path = 'Variable:x'; " +
@@ -53,8 +53,9 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
+        var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static unit => unit.Name == "Get-DynamicLocal");
+        Assert.True(unit.UsesNativeFunctionBinding);
+        Assert.False(unit.RetainedHostedSource);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Microsoft.PowerShell.Core\\Import-Module -Name '{escapedPath}' -Force; Get-DynamicLocal");
@@ -78,8 +79,8 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Contains(result.Manifest!.Diagnostics, diagnostic =>
-            diagnostic.Message.Contains("availability timing", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Manifest!.UnitDispositionLedger!.Entries, static unit =>
+            unit.Name == "Get-PowerForgeNestedLater" && unit.EmittedClrMethod && !unit.EmittedBinaryCmdlet);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Microsoft.PowerShell.Core\\Import-Module -Name '{escapedPath}' -Force; Get-NestedBefore");
@@ -359,10 +360,9 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
-        Assert.Contains(result.Manifest.Diagnostics, static diagnostic =>
-            diagnostic.Message.Contains("$Matches", StringComparison.OrdinalIgnoreCase));
+        var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static unit => unit.Name == "Get-MatchCapture");
+        Assert.True(unit.UsesNativeFunctionBinding);
+        Assert.False(unit.RetainedHostedSource);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Import-Module -Name '{escapedPath}' -Force; Get-MatchCapture");
@@ -386,10 +386,9 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
-        Assert.Contains(result.Manifest.Diagnostics, static diagnostic =>
-            diagnostic.Message.Contains("runtime-error wrapping", StringComparison.OrdinalIgnoreCase));
+        var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static unit => unit.Name == "Get-MemberCatch");
+        Assert.True(unit.EmittedBinaryCmdlet);
+        Assert.False(unit.RuntimeRouted);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Import-Module -Name '{escapedPath}' -Force; Get-MemberCatch -Text x");
@@ -401,7 +400,7 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
     public void Build_HybridBinaryModulePreservesIntegralOverflowRuntimeExceptionCatch()
     {
         using var fixture = ArtifactFixture.Create(
-            "function Get-OverflowCatch { param([byte] $Value); try { $Value++; return 1 } " +
+            "function Get-OverflowCatch { param([byte] $Number); try { $Number++; return 1 } " +
             "catch [System.Management.Automation.RuntimeException] { return 2 } }; " +
             "Export-ModuleMember -Function Get-OverflowCatch",
             ".psm1");
@@ -413,15 +412,12 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
-        Assert.True(
-            result.Manifest.Diagnostics.Any(static diagnostic =>
-                diagnostic.Message.Contains("overflow-error wrapping", StringComparison.OrdinalIgnoreCase)),
-            string.Join(Environment.NewLine, result.Manifest.Diagnostics.Select(static diagnostic => diagnostic.Message)));
+        var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static unit => unit.Name == "Get-OverflowCatch");
+        Assert.True(unit.EmittedBinaryCmdlet);
+        Assert.False(unit.RuntimeRouted);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
-            $"Import-Module -Name '{escapedPath}' -Force; Get-OverflowCatch -Value 255");
+            $"Import-Module -Name '{escapedPath}' -Force; Get-OverflowCatch -Number 255");
         Assert.Equal((0, "2", string.Empty),
             (run.ExitCode, run.StandardOutput.Trim(), run.StandardError.Trim()));
     }
@@ -553,7 +549,7 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
     }
 
     [Fact]
-    public void Build_HybridModuleRoutesDecimalArithmeticObservedByRuntimeExceptionCatchToFallback()
+    public void Build_HybridModulePreservesDecimalArithmeticRuntimeExceptionCatch()
     {
         using var fixture = ArtifactFixture.Create(
             "function Get-DecimalRoute { try { return [decimal] 1 / [decimal] 0 } " +
@@ -568,8 +564,9 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
+        var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static unit => unit.Name == "Get-DecimalRoute");
+        Assert.True(unit.EmittedBinaryCmdlet);
+        Assert.False(unit.RuntimeRouted);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Import-Module -Name '{escapedPath}' -Force; Get-DecimalRoute");

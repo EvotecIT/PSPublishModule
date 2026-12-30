@@ -122,7 +122,7 @@ public sealed partial class RunnerHousekeepingService
                 Directory.CreateDirectory(runner.TempPath);
                 foreach (var variable in new[] { "TEMP", "TMP", "TMPDIR", "SystemTemp" }) MaintenanceSetEnvironment(lines, variable, runner.TempPath);
                 if (!string.IsNullOrEmpty(spec.NuGetScratchPath)) MaintenanceSetEnvironment(lines, "NUGET_SCRATCH", spec.NuGetScratchPath!);
-                MaintenanceSetEnvironment(lines, "NUGET_HTTP_CACHE_PATH", Path.Combine(runner.TempPath, "nuget-http"));
+                MaintenanceSetEnvironment(lines, "NUGET_HTTP_CACHE_PATH", MaintenanceJobHttpCache(runner));
                 MaintenanceSetEnvironment(lines, "DOTNET_BUNDLE_EXTRACT_BASE_DIR", Path.Combine(runner.TempPath, ".net"));
                 MaintenanceWriteText(environment, string.Join(Environment.NewLine, lines) + Environment.NewLine);
             }

@@ -141,7 +141,7 @@ public sealed class GitHubServerRecoveryValidationActionTests
     public void Workflow_ShouldGateRecoveryValidatorAndScaffoldChangesOnLinux()
     {
         var workflow = ReadRepoFile(".github", "workflows", "server-recovery-validation-tests.yml");
-        var parsedWorkflow = new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(workflow);
+        var parsedWorkflow = WorkflowYaml.Read(workflow);
 
         Assert.NotNull(parsedWorkflow);
         Assert.Contains("runs-on: ubuntu-latest", workflow, StringComparison.Ordinal);

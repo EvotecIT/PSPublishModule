@@ -317,7 +317,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     [Fact]
     public void Build_StrictExecutableEscapesUnicodeLineSeparatorsInParameterNames()
     {
-        var parameterName = "Value\u2028Part";
+        var parameterName = "Value\u2028Two\u2029Three\u0085Part";
         using var fixture = ArtifactFixture.Create(
             "param([string] ${" + parameterName + "}); return ${" + parameterName + "}");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(

@@ -61,7 +61,7 @@ public static class ShortcodeRegistry
 
 internal static partial class ShortcodeDefaults
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex HtmlTagRegex = new("<\\s*/?\\s*[a-zA-Z][^>]*>", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
     private static readonly Regex MarkdownLinkRegex = new("\\[[^\\]]+\\]\\([^\\)]+\\)", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
 

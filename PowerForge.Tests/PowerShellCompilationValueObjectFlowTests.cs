@@ -59,8 +59,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
+        Assert.Equal(1, result.Manifest!.CompiledMethods);
         Assert.Equal(new[] { "Ada", "Linus", "2" }, RunModuleProof(result.ArtifactPath!, "Invoke-ListFlow").Split(Environment.NewLine));
         Assert.Equal(RunModuleProof(fixture.ScriptPath, "Invoke-ListFlow"), RunModuleProof(result.ArtifactPath!, "Invoke-ListFlow"));
     }
@@ -129,8 +128,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
+        Assert.Equal(1, result.Manifest!.CompiledMethods);
         Assert.Equal(new[] { "Ada", "Grace", "Linus" }, RunModuleProof(result.ArtifactPath!, "Get-ListConcatenation").Split(Environment.NewLine));
         Assert.Equal(RunModuleProof(fixture.ScriptPath, "Get-ListConcatenation"), RunModuleProof(result.ArtifactPath!, "Get-ListConcatenation"));
     }

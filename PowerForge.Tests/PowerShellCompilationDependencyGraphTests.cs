@@ -146,7 +146,7 @@ public sealed class PowerShellCompilationDependencyGraphTests
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.True(result.Manifest!.DependencyLockReviewed);
         Assert.Equal(spec.ExpectedDependencyLock.LockSha256, result.Manifest.DependencyGraph!.LockSha256);
-        Assert.False(string.IsNullOrWhiteSpace(spec.RuntimeIdentifier));
+        Assert.False(string.IsNullOrWhiteSpace(result.Manifest.TargetContract!.RuntimeIdentifier));
     }
 
     [Fact]
@@ -180,9 +180,6 @@ public sealed class PowerShellCompilationDependencyGraphTests
         Assert.Contains(spec.ExpectedDependencyLock.Nodes, node =>
             node.Identity.Provenance == "DotNetRuntimePack" &&
             node.Identity.Source.Contains($"/{runtimePackVersion}/", StringComparison.Ordinal));
-        Assert.Equal("net10.0", spec.TargetFramework);
-        Assert.Equal(runtimeIdentifier, spec.RuntimeIdentifier);
-        Assert.Equal(PowerShellCompilationExecutableOptimization.NativeAot, spec.Optimization);
 
         var result = new PowerShellCompilationArtifactBuilder().Build(spec);
 

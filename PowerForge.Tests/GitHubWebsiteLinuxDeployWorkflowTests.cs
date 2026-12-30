@@ -8,7 +8,7 @@ public sealed class GitHubWebsiteLinuxDeployWorkflowTests
         var workflow = ReadRepoFile(".github", "workflows", "powerforge-website-deploy.yml");
         var normalizedWorkflow = workflow.Replace("\r\n", "\n", StringComparison.Ordinal);
 
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(workflow));
+        Assert.NotNull(WorkflowYaml.Read(workflow));
         Assert.Contains("default: \"github-pages\"", workflow, StringComparison.Ordinal);
         Assert.Contains("deployment_target == 'linux'", workflow, StringComparison.Ordinal);
         Assert.Contains("deployment_site", workflow, StringComparison.Ordinal);
@@ -133,7 +133,7 @@ public sealed class GitHubWebsiteLinuxDeployWorkflowTests
         string deployAction = ReadRepoFile(".github", "actions", "powerforge-linux-site-deploy", "Invoke-PowerForgeLinuxSiteDeploy.ps1");
         Assert.Contains("per_page=5", deployAction, StringComparison.Ordinal);
         string sitePolicyAction = ReadRepoFile(".github", "actions", "powerforge-cloudflare-site-policy", "action.yml");
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(sitePolicyAction));
+        Assert.NotNull(WorkflowYaml.Read(sitePolicyAction));
         Assert.Contains("purge-after-policy:", sitePolicyAction, StringComparison.Ordinal);
         Assert.Contains("--purge-mode', 'hostname'", sitePolicyAction, StringComparison.Ordinal);
         Assert.Contains("$arguments += @('--hostname', $env:POWERFORGE_CLOUDFLARE_HOSTNAME)", sitePolicyAction, StringComparison.Ordinal);

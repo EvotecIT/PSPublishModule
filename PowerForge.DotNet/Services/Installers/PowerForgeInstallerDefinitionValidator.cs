@@ -54,6 +54,11 @@ internal static partial class PowerForgeInstallerDefinitionValidator
         Require(definition.Product.Version, nameof(definition.Product.Version));
         Require(definition.Product.UpgradeCode, nameof(definition.Product.UpgradeCode));
         RequireGuid(definition.Product.UpgradeCode, nameof(definition.Product.UpgradeCode));
+        if (!string.IsNullOrWhiteSpace(definition.Product.IconPath) &&
+            !definition.Product.IconPath!.Trim().EndsWith(".ico", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Product.IconPath must point to an .ico file.");
+        }
         Require(definition.InstallDirectoryId, nameof(definition.InstallDirectoryId));
         RequireWixIdentifier(definition.InstallDirectoryId, nameof(definition.InstallDirectoryId));
         if (definition.UseCompanyFolder)

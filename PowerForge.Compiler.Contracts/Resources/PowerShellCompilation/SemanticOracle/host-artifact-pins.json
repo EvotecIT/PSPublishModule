@@ -32,22 +32,22 @@
     },
     {
       "profileId": "PowerForge.Oracle.PowerShell/7.6",
-      "releaseIdentity": "PowerShell-7.6.6-win-x64.zip",
-      "releaseTag": "v7.6.6",
+      "releaseIdentity": "PowerShell-7.6.11-win-x64.zip",
+      "releaseTag": "v7.6.11",
       "trackedTagPrefix": "v7.6.",
-      "upstreamCommit": "f260eb9c31ec72c5282f98e5ea24d9be4f8d7536",
-      "releaseAssetUri": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.6/PowerShell-7.6.6-win-x64.zip",
-      "releaseAssetSha256": "02fe458be20493fbdf43f61ea20610b811ee6c738ab1676c61b9cfcd1a33c860",
+      "upstreamCommit": "d81a58a5e0863fd40f152eb65fad7c8e4a74a8da",
+      "releaseAssetUri": "https://github.com/PowerShell/PowerShell/releases/download/v7.6.11/PowerShell-7.6.11-win-x64.zip",
+      "releaseAssetSha256": "6be9b24d7675e053209e4c7a388f01524d95c8eb083523b45ee40523d91a463a",
       "hostArtifact": {
         "schemaVersion": 1,
         "executableName": "pwsh.exe",
-        "executableSha256": "bfb46af89433268872ddb43d1ca7a3f433452ee91ed356a9786940f90118e285",
-        "executableLength": 301368,
-        "executableFileVersion": "7.6.6.500",
-        "executableProductVersion": "7.6.6 SHA: 078a44214be21d0b816adb9fe8a5f1f63a85236a+078a44214be21d0b816adb9fe8a5f1f63a85236a",
-        "hostVersion": "7.6.6",
+        "executableSha256": "d654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734",
+        "executableLength": 301344,
+        "executableFileVersion": "7.6.11.500",
+        "executableProductVersion": "7.6.11 SHA: 92361602910a28ceb04441f0f0c158ffd07bfd81+92361602910a28ceb04441f0f0c158ffd07bfd81",
+        "hostVersion": "7.6.11",
         "buildVersion": "",
-        "gitCommitId": "7.6.6",
+        "gitCommitId": "7.6.11",
         "powerShellEdition": "Core",
         "operatingSystem": "Windows",
         "operatingSystemVersion": "Microsoft Windows 10.0.26300",
@@ -55,7 +55,7 @@
         "culture": "en-US",
         "uiCulture": "en-US",
         "featureSwitches": ["CimCmdlets", "CoreEdition", "CrossPlatform"],
-        "identitySha256": "3ad88f903764f25086cc99f9c6531d69ad77d1b80a7b34f0a781f7fdca4bc1c9"
+        "identitySha256": "7c6226169b7c6e3c6a9d4698b7bc0ef62a39b90b6056a75eb7c06f187a461ed9"
       },
       "reviewedCaseIds": ["PowerForge.Semantic/assignment-target", "PowerForge.Semantic/catch-filter", "PowerForge.Semantic/comment-based-help", "PowerForge.Semantic/conversion", "PowerForge.Semantic/dictionary-flow", "PowerForge.Semantic/expandable-scalar", "PowerForge.Semantic/expandable-string", "PowerForge.Semantic/foreach-system-array", "PowerForge.Semantic/function-graph", "PowerForge.Semantic/member-null-propagation", "PowerForge.Semantic/new-object-clr-construction", "PowerForge.Semantic/null-seeded-reference-local", "PowerForge.Semantic/nullable-relational-ordering", "PowerForge.Semantic/operator-arithmetic", "PowerForge.Semantic/operator-comparison", "PowerForge.Semantic/operator-logical", "PowerForge.Semantic/parameter-binding", "PowerForge.Semantic/parameter-default", "PowerForge.Semantic/parameter-metadata", "PowerForge.Semantic/parameter-type", "PowerForge.Semantic/pipeline-enumeration", "PowerForge.Semantic/pipeline-lifecycle", "PowerForge.Semantic/post-test-loop", "PowerForge.Semantic/requires-directive", "PowerForge.Semantic/runtime-language-mode", "PowerForge.Semantic/runtime-process-user-culture-state", "PowerForge.Semantic/runtime-read-only-state", "PowerForge.Semantic/short-circuit-null-refinement", "PowerForge.Semantic/switch-flags", "PowerForge.Semantic/try-terminal-output", "PowerForge.Semantic/typed-generic-list-invocation"]
     }

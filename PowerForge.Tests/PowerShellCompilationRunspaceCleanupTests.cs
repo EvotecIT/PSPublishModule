@@ -23,9 +23,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             fixture.ScriptPath, fixture.OutputPath, "Generated.RunspaceCleanup", PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true) { TargetFramework = framework });
         Assert.True(built.Succeeded, built.Error + Environment.NewLine + built.BuildOutput);
-        Assert.Equal(2, built.Manifest!.CompiledMethods);
-        Assert.All(built.Manifest.UnitDispositionLedger!.Entries.Where(entry => entry.EmittedClrMethod), entry => {
-            Assert.True(entry.UsesNativeFunctionBinding); Assert.False(entry.RetainedHostedSource);
+        Assert.All(new[] { "Remove-Runspace", "Get-BorrowedRunspace" }, name => {
+            var entry = Assert.Single(built.Manifest!.UnitDispositionLedger!.Entries, unit => unit.Name == name);
+            Assert.True(entry.EmittedClrMethod); Assert.True(entry.UsesNativeFunctionBinding); Assert.False(entry.RetainedHostedSource);
         });
         const string probe = """
             $ErrorActionPreference='Stop'

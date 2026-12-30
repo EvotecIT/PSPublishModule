@@ -102,6 +102,18 @@ internal static class PowerShellNativeFunctionBindingPolicy
             node is CommandBaseAst { Redirections.Count: > 0 } command &&
                 (includeCommandRedirections || command is CommandExpressionAst), searchNestedScriptBlocks: true);
 
+    // An advanced function takes a null Boolean array by position or from the pipeline, but not by name.
+    // A generated cmdlet cannot tell these apart when it converts the value.
+    private static bool RequiresBooleanArrayBinding(FunctionDefinitionAst function)
+    {
+        var parameters = PowerShellParameterSyntax.GetParameters(function.Body).ToArray();
+        return parameters.Any(static parameter => parameter.StaticType == typeof(bool[]) || parameter.StaticType == typeof(bool?[])) &&
+               (function.Body.ParamBlock?.Attributes.OfType<AttributeAst>().Any(static attribute =>
+                    attribute.TypeName.GetReflectionAttributeType() == typeof(System.Management.Automation.CmdletBindingAttribute)) == true ||
+                parameters.Any(static parameter => parameter.Attributes.OfType<AttributeAst>().Any(static attribute =>
+                    attribute.TypeName.GetReflectionAttributeType() == typeof(System.Management.Automation.ParameterAttribute))));
+    }
+
     private static bool RequiresNativeBinding(FunctionDefinitionAst function, string? targetFramework,
         PowerShellCompilationCapability capabilities)
         => RequiresNativeBasicCommandHost(function, capabilities) ||
@@ -113,6 +125,7 @@ internal static class PowerShellNativeFunctionBindingPolicy
            SupportsDynamicParameters(function.Body, capabilities) ||
            function.Body.BeginBlock is not null || function.Body.ProcessBlock is not null ||
            PowerShellHostedEnumDeclarationPolicy.RequiresNativeParameterBinding(function) ||
+           RequiresBooleanArrayBinding(function) ||
            PowerShellHostedLocalTypePolicy.FindDeclarations(function).Length != 0 ||
            PowerShellHostedValueClassPolicy.RequiresNativeConstruction(function) ||
            function.Body.Find(node => node is TypeExpressionAst hostConstructor &&

@@ -28,7 +28,7 @@ public class WebPipelineRunnerReleaseHubTests
                   "out": "./data/release-hub.json" }] }
                 """);
 
-            Assert.True(WebPipelineRunner.RunPipeline(Path.Combine(root, "pipeline.json"), logger: null).Success);
+            Assert.True(WebPipelineRunner.RunPipeline(Path.Combine(root, "pipeline.json"), logger: null, mode: "dev").Success);
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "data", "release-hub.json")));
             var releases = doc.RootElement.GetProperty("releases");
             Assert.Equal(3, releases.GetArrayLength());
@@ -102,10 +102,10 @@ public class WebPipelineRunnerReleaseHubTests
                 ] }
                 """);
 
-            var first = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var first = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.True(first.Success);
             Assert.All(first.Steps, step => Assert.False(step.Cached));
-            var unchanged = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var unchanged = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.True(unchanged.Success);
             Assert.All(unchanged.Steps, step => Assert.True(step.Cached, step.Task));
 
@@ -114,7 +114,7 @@ public class WebPipelineRunnerReleaseHubTests
             var originalHub = File.ReadAllText(hubOutput);
             File.WriteAllText(hubOutput, originalHub.Replace("v1", "v9", StringComparison.Ordinal));
             File.SetLastWriteTimeUtc(hubOutput, hubWriteTime);
-            var afterCorruptedHub = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var afterCorruptedHub = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.True(afterCorruptedHub.Success);
             Assert.All(afterCorruptedHub.Steps, step => Assert.False(step.Cached));
             Assert.Contains("v1", File.ReadAllText(hubOutput), StringComparison.Ordinal);
@@ -122,7 +122,7 @@ public class WebPipelineRunnerReleaseHubTests
             var builtPage = Path.Combine(root, "site", "index.html");
             Assert.True(File.Exists(builtPage));
             File.Delete(builtPage);
-            var afterDeletedPage = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var afterDeletedPage = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.True(afterDeletedPage.Success);
             Assert.True(afterDeletedPage.Steps[0].Cached);
             Assert.False(afterDeletedPage.Steps[1].Cached);
@@ -130,7 +130,7 @@ public class WebPipelineRunnerReleaseHubTests
             Assert.True(File.Exists(builtPage));
 
             File.WriteAllText(releasesPath, """[{"tag_name":"v2","published_at":"2026-04-02T00:00:00Z","assets":[]}]""");
-            var second = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var second = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(second.Success);
             Assert.False(second.Steps[0].Cached);
@@ -168,7 +168,7 @@ public class WebPipelineRunnerReleaseHubTests
                   "out": "./data/release-hub.json" }] }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(Path.Combine(root, "pipeline.json"), logger: null);
+            var result = WebPipelineRunner.RunPipeline(Path.Combine(root, "pipeline.json"), logger: null, mode: "dev");
             Assert.True(result.Success);
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "data", "release-hub.json")));
             var releases = doc.RootElement.GetProperty("releases");
@@ -207,7 +207,7 @@ public class WebPipelineRunnerReleaseHubTests
                   "out": "./data/release-hub.json" }] }
                 """);
 
-            Assert.True(WebPipelineRunner.RunPipeline(Path.Combine(root, "pipeline.json"), logger: null).Success);
+            Assert.True(WebPipelineRunner.RunPipeline(Path.Combine(root, "pipeline.json"), logger: null, mode: "dev").Success);
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "data", "release-hub.json")));
             var releases = doc.RootElement.GetProperty("releases");
             Assert.Equal(3, releases.GetArrayLength());
@@ -267,7 +267,7 @@ public class WebPipelineRunnerReleaseHubTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.True(result.Success);
             Assert.Single(result.Steps);
             Assert.True(result.Steps[0].Success);
@@ -331,7 +331,7 @@ public class WebPipelineRunnerReleaseHubTests
                     "out": "./data/release-hub.json" }] }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.False(result.Success);
             Assert.Contains("publication requires a complete source", result.Steps[0].Message, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("release-hub source=file but no valid local source was found", result.Steps[0].Message, StringComparison.Ordinal);

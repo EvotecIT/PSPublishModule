@@ -60,6 +60,41 @@ public sealed class GitHubHousekeepingServiceTests
     }
 
     [Fact]
+    public void Run_RunnerBelowFreeDiskFloor_ReportsFreeAndRequiredSpace()
+    {
+        var root = Directory.CreateTempSubdirectory("powerforge-housekeeping-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "_work", "_temp"));
+            var result = new GitHubHousekeepingService(new NullLogger()).Run(new GitHubHousekeepingSpec
+            {
+                DryRun = true,
+                Artifacts = new GitHubHousekeepingArtifactSpec { Enabled = false },
+                Caches = new GitHubHousekeepingCacheSpec { Enabled = false },
+                Runner = new GitHubHousekeepingRunnerSpec
+                {
+                    Enabled = true,
+                    RunnerRootPath = root,
+                    WorkRootPath = Path.Combine(root, "_work"),
+                    RunnerTempPath = Path.Combine(root, "_work", "_temp"),
+                    MinFreeGb = 1_000_000,
+                    Aggressive = false,
+                    AggressiveThresholdGb = 0
+                }
+            });
+
+            Assert.False(result.Success);
+            Assert.Contains("section(s): runner.", result.Message, StringComparison.Ordinal);
+            Assert.Contains(result.Runner!.Message!, result.Message, StringComparison.Ordinal);
+            Assert.Contains("Free disk after cleanup is", result.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Run_RemoteCleanupWithoutToken_FailsGracefully()
     {
         var service = new GitHubHousekeepingService(new NullLogger());

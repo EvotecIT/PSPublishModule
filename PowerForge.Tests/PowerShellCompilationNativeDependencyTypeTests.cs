@@ -47,7 +47,7 @@ public sealed class PowerShellCompilationNativeDependencyTypeTests
     }
 
     [Fact]
-    public void DeclaredCasts_StayRuntimeOwnedAndConstrainedAccessesStayHosted()
+    public void DeclaredCasts_StayRuntimeOwnedAndIndexedCastsStayHosted()
     {
         using var fixture = new DependencyFixture();
         var input = new PowerShellCompilationInputResolver().Resolve(fixture.Manifest,
@@ -72,10 +72,9 @@ public sealed class PowerShellCompilationNativeDependencyTypeTests
             {
                 var result = new PowerShellSemanticCompilationPipeline().Compile(new[] { source }, framework,
                     PowerShellCompilationCapabilities.HybridModule, catalog);
-                var method = Assert.Single(result.Emitted.Methods);
-                Assert.Equal("Convert_Dependency", method.GeneratedName);
-                Assert.DoesNotContain("typeof(global::Generic.External.Binary.Dependency", method.Source, StringComparison.Ordinal);
-                Assert.Contains(result.Bound.Diagnostics, diagnostic => diagnostic.Code == "PSB2632");
+                Assert.Equal(new[] { "Convert_Dependency", "Invoke_Constrained" }, result.Emitted.Methods.Select(static method => method.GeneratedName).ToArray());
+                Assert.All(result.Emitted.Methods, static method =>
+                    Assert.DoesNotContain("typeof(global::Generic.External.Binary.Dependency", method.Source, StringComparison.Ordinal));
                 Assert.Contains(result.Bound.Diagnostics, diagnostic => diagnostic.Code == "PSB2631");
             }
         }

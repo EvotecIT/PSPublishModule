@@ -63,7 +63,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         using var fixture = ArtifactFixture.Create("function Get-PublicValue { return 1 }", ".psm1");
         File.WriteAllText(
             Path.ChangeExtension(fixture.ScriptPath, ".psd1"),
-            "@{ RootModule = 'input.psm1'; ModuleVersion = '1.0.0'; PowerShellVersion = '7.5'; CompatiblePSEditions = @('Core'); FunctionsToExport = @('Get-PublicValue'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }");
+            "@{ RootModule = 'input.psm1'; ModuleVersion = '1.0.0'; PowerShellVersion = '7.7'; CompatiblePSEditions = @('Core'); FunctionsToExport = @('Get-PublicValue'); CmdletsToExport = @(); VariablesToExport = @(); AliasesToExport = @() }");
 
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
@@ -73,7 +73,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             PowerShellCompilationMode.Strict, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal("7.5", ModuleManifestValueReader.ReadTopLevelString(result.ArtifactPath!, "PowerShellVersion"));
+        Assert.Equal("7.7", ModuleManifestValueReader.ReadTopLevelString(result.ArtifactPath!, "PowerShellVersion"));
         Assert.Equal(new[] { "Core" }, ModuleManifestValueReader.ReadTopLevelStringOrArray(result.ArtifactPath!, "CompatiblePSEditions"));
     }
 }

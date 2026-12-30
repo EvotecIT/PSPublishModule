@@ -146,7 +146,25 @@ internal sealed partial class ReleaseGitHubPublisher
         if (independent.Length == 0 && Recover(cancellationToken) is { } failure)
             return failure;
 
-        var expectedAssets = result.ReleaseAssets
+        // The staging manifest also covers local configuration, reports and catalog
+        // inputs. Only the final payloads and their detached evidence belong on a tool draft.
+        bool standalone = PowerForgeReleaseService.UsesStandaloneToolDraft(spec, request);
+        var payloads = standalone
+            ? result.ReleaseAssetEntries.Where(entry => entry.IsFinalPackageOutput)
+                .Select(entry => entry.StagedPath ?? entry.Path).ToArray()
+            : result.ReleaseAssets;
+        if (standalone && payloads.Length == 0)
+        {
+            return new PowerForgeUnifiedGitHubReleaseResult
+            {
+                Owner = resolved.Owner ?? string.Empty,
+                Repository = resolved.Repository ?? string.Empty,
+                Version = version!,
+                Success = false,
+                ErrorMessage = "No final tool outputs were available for the draft."
+            };
+        }
+        var expectedAssets = payloads
             .Concat(new[]
             {
                 result.ReleaseManifestPath,

@@ -11,8 +11,12 @@ public sealed partial class RunnerHousekeepingService
 {
     private readonly RunnerMaintenanceProcessReader _maintenanceProcesses = RunnerMaintenanceProcesses.Read;
 
-    internal RunnerHousekeepingService(ILogger logger, RunnerMaintenanceProcessReader processes) : this(logger)
-        => _maintenanceProcesses = processes ?? throw new ArgumentNullException(nameof(processes));
+    internal RunnerHousekeepingService(ILogger logger, RunnerMaintenanceProcessReader processes,
+        Func<TimeSpan, string>? simulators = null) : this(logger)
+    {
+        _maintenanceProcesses = processes ?? throw new ArgumentNullException(nameof(processes));
+        if (simulators is not null) _maintenanceSimulators = simulators;
+    }
 
     /// <summary>Runs host-local maintenance or an installed job lifecycle hook.</summary>
     /// <param name="spec">Enrolled machine-local policy.</param>
@@ -81,8 +85,9 @@ public sealed partial class RunnerHousekeepingService
             if (ready is not null && ready.CleanupAllowed) readyWorkers.Add(ready.WorkerId);
             var busyWorkers = fresh.Values.Where(RunnerMaintenanceProcesses.IsWorker).Where(p => !readyWorkers.Contains(p.Id)).ToArray();
             var ancestors = RunnerMaintenanceProcesses.Ancestors(fresh, Process.GetCurrentProcess().Id);
+            var servers = fresh.Values.Where(RunnerMaintenanceProcesses.IsIdleBuildServer).ToArray();
             var builds = fresh.Values.Where(p => !ancestors.Contains(p.Id) && !admittedProcesses.Contains(p.Id)
-                && RunnerMaintenanceProcesses.IsBuildProcess(p) && !RunnerMaintenanceProcesses.IsIdleBuildServer(p)).ToArray();
+                && RunnerMaintenanceProcesses.IsBuildProcess(p) && !servers.Contains(p)).ToArray();
             var independentBuild = builds.Length > 0;
             run.IndependentBuild = independentBuild;
             run.SharedIdle = busyWorkers.Length == 0 && !independentBuild;
@@ -114,6 +119,16 @@ public sealed partial class RunnerHousekeepingService
             }
             MaintenanceRecordJob(run, phase);
             MaintenanceRefreshJobProcesses(run, fresh);
+            // A server that a job started has no work left once the job ends. Any other server may still serve a build outside a job.
+            var outsideServers = servers.Where(p => !ancestors.Contains(p.Id) && !admittedProcesses.Contains(p.Id)
+                && !run.State.Jobs.Any(job => job.Processes.Any(identity => identity.Id == p.Id && identity.StartTicks == p.StartTicks))).ToArray();
+            if (outsideServers.Length > 0)
+            {
+                run.IndependentBuild = true;
+                run.SharedIdle = false;
+                run.Result.Deferred = run.State.Due = true;
+                foreach (var process in outsideServers) run.Retained.Add("Active " + process.Name + " PID " + process.Id + " retains shared caches.");
+            }
             var idleRegistrations = new List<RunnerMaintenanceRegistration>();
             foreach (var runner in spec.Runners)
             {
@@ -148,6 +163,9 @@ public sealed partial class RunnerHousekeepingService
             else if (run.Deep) run.Retained.Add("Shared maintenance is due after other active work finishes.");
 
             MaintenanceDeleteIsolated(run);
+            // Runs last so a slow simulator service can't take time from the other phases.
+            if (phase == RunnerMaintenancePhase.Scheduled)
+                MaintenanceRetainOnIo(run, "Simulator wallpaper previews", () => MaintenanceSimulatorCaches(run));
             if (!dryRun)
             {
                 if (!run.Expired && run.SharedIdle && MaintenanceFreeBytes(spec.StateRootPath) >= run.State.PressureTargetBytes)
@@ -189,7 +207,7 @@ public sealed partial class RunnerHousekeepingService
     {
         if (!Path.IsPathRooted(spec.StateRootPath) || spec.Runners.Length == 0 || spec.MinimumFreeGiB < 0 ||
             spec.TargetFreeGiB < spec.MinimumFreeGiB || spec.MaximumRunSeconds < 1 || spec.AdmissionTimeoutSeconds < 1 ||
-            spec.WorkspaceRetentionDays < 0 || spec.NuGetRetentionDays < 0 || spec.DeepIntervalHours < 1 || spec.DockerBuilderCacheGiB < 1)
+            spec.WorkspaceRetentionDays < 0 || spec.NuGetRetentionDays < 0 || spec.DeepIntervalHours < 1 || spec.JobTempRetentionHours < 0 || spec.JobDownloadRetentionMinutes < 0 || spec.DockerBuilderCacheGiB < 1)
             throw new ArgumentException("Invalid maintenance roots, thresholds or retention policy.");
         MaintenancePhysicalPath(spec.StateRootPath);
         var durableRoots = spec.Runners.SelectMany(r => new[] { r.RootPath, r.WorkRootPath }).Concat(new[]
@@ -227,6 +245,11 @@ public sealed partial class RunnerHousekeepingService
             if (spec.Runners.Any(other => !ReferenceEquals(runner, other) &&
                 (MaintenanceContains(runner.TempPath, other.TempPath) || MaintenanceContains(other.TempPath, runner.TempPath))))
                 throw new ArgumentException("Private temporary roots cannot contain one another.");
+        if (!string.IsNullOrEmpty(spec.AppleSimulatorSessionRootPath))
+        {
+            if (!Path.IsPathRooted(spec.AppleSimulatorSessionRootPath!)) throw new ArgumentException("The simulator session root must be absolute.");
+            MaintenancePhysicalPath(spec.AppleSimulatorSessionRootPath!);
+        }
         foreach (var path in spec.NuGetConfigPaths)
             if (!Path.IsPathRooted(path)) throw new ArgumentException("NuGet configuration paths must be absolute.");
         foreach (var runner in spec.Runners)

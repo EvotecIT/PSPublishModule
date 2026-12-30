@@ -139,7 +139,8 @@ internal static partial class DotNetPublishPlanner
                 UpgradeCode = definition.Product.UpgradeCode,
                 Scope = definition.Product.Scope,
                 MajorUpgradeSchedule = definition.Product.MajorUpgradeSchedule,
-                DowngradeErrorMessage = definition.Product.DowngradeErrorMessage
+                DowngradeErrorMessage = definition.Product.DowngradeErrorMessage,
+                IconPath = definition.Product.IconPath
             },
             InstallDirectoryId = definition.InstallDirectoryId,
             CompanyFolderName = definition.CompanyFolderName,
@@ -371,7 +372,8 @@ internal static partial class DotNetPublishPlanner
                 Value = registryValue.Value,
                 ValueProperty = registryValue.ValueProperty,
                 ValueType = registryValue.ValueType,
-                KeyPath = registryValue.KeyPath
+                KeyPath = registryValue.KeyPath,
+                Condition = registryValue.Condition
             },
             PowerForgeInstallerShortcutComponent shortcut => new PowerForgeInstallerShortcutComponent
             {
@@ -382,7 +384,8 @@ internal static partial class DotNetPublishPlanner
                 Arguments = shortcut.Arguments,
                 WorkingDirectoryId = shortcut.WorkingDirectoryId,
                 RegistryKey = shortcut.RegistryKey,
-                RegistryValueName = shortcut.RegistryValueName
+                RegistryValueName = shortcut.RegistryValueName,
+                Condition = shortcut.Condition
             },
             PowerForgeInstallerUrlShortcutComponent urlShortcut => new PowerForgeInstallerUrlShortcutComponent
             {

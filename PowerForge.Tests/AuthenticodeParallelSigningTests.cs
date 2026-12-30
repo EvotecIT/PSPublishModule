@@ -14,6 +14,66 @@ namespace PowerForge.Tests;
 public sealed class AuthenticodeParallelSigningTests
 {
     [Fact]
+    public void LargeBinaryBatchSerializesKeyOnCallerAndReusesVerifiedFiles()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var fixture = new SigningModuleFixture(null, 10);
+        var files = fixture.CreateFiles(Enumerable.Range(0, 40).Select(i => Path.Combine($"rid-{i}", "Common.dll")).ToArray());
+        for (int i = 0; i < files.Length; i++) File.WriteAllText(files[i], $"binary-{i % 5}");
+        var result = fixture.Sign(files, parallelism: 0);
+        Assert.False(result.HadErrors, result.Errors);
+        Assert.Equal(files, result.Signatures.Select(s => s.Properties["Path"].Value.ToString()));
+        Assert.Equal(5, fixture.ReadCalls().Count);
+        for (int i = 0; i < files.Length; i++) Assert.Equal($"binary-{i % 5}-signed", File.ReadAllText(files[i]));
+    }
+
+    [Fact]
+    public void CallerDispatchStopsQueuedKeyUseAndDrainsWorkersAfterDenial()
+    {
+        int caller = Environment.CurrentManagedThreadId;
+        using var workers = new Barrier(2);
+        using var cancellationReported = new ManualResetEventSlim();
+        var denied = new InvalidOperationException("The handle is invalid");
+        int calls = 0;
+        var result = SigningScheduler.RunWithCaller(40, 2, (index, dispatch) =>
+        {
+            if (index > 0) Assert.True(workers.SignalAndWait(TimeSpan.FromSeconds(10)));
+            try
+            {
+                dispatch(() =>
+                {
+                    Assert.Equal(caller, Environment.CurrentManagedThreadId);
+                    if (++calls == 2) throw denied;
+                });
+            }
+            catch (InvalidOperationException ex) when (ReferenceEquals(ex, denied))
+            {
+                // Force the queued worker to record its cancellation before the provider failure.
+                Assert.True(cancellationReported.Wait(TimeSpan.FromSeconds(10)));
+                throw;
+            }
+            return SigningItemOutcome.Signed;
+        }, finished: (_, _, error) =>
+        {
+            if (error is OperationCanceledException) cancellationReported.Set();
+        });
+        Assert.Equal(2, calls);
+        Assert.Same(denied, result.Failures[0].Error);
+        Assert.IsAssignableFrom<OperationCanceledException>(result.Failures[1].Error);
+        Assert.Contains(false, result.Attempted);
+    }
+
+    [Fact]
+    public void CallerDispatchDrainsEvenWhenProgressThrows()
+    {
+        Assert.Throws<IOException>(() => SigningScheduler.RunWithCaller(40, 2, (_, dispatch) =>
+        {
+            dispatch(() => { });
+            return SigningItemOutcome.Signed;
+        }, started: i => { if (i == 1) throw new IOException(); }));
+    }
+
+    [Fact]
     public void SignFiles_ParallelPrecheckAndSerialSigningReuseVerifiedBinaryOutputs()
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -123,7 +183,7 @@ public sealed class AuthenticodeParallelSigningTests
         private readonly string _modulePath;
         private readonly string _logDirectory;
 
-        internal SigningModuleFixture(string? failFile)
+        internal SigningModuleFixture(string? failFile, int delay = 300)
         {
             var request = new CertificateRequest("CN=Parallel signing fixture", _key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(new OidCollection { new Oid("1.3.6.1.5.5.7.3.3") }, false));
@@ -151,7 +211,7 @@ public sealed class AuthenticodeParallelSigningTests
                     $log = Join-Path '{{_logDirectory}}' $name
                     [IO.File]::WriteAllText($log + '.start', [DateTime]::UtcNow.Ticks.ToString())
                     if ($name -eq '{{failFile}}') { throw "Signing denied for $name" }
-                    [Threading.Thread]::Sleep(300)
+                    [Threading.Thread]::Sleep({{delay}})
                     [IO.File]::WriteAllText($log + '.end', [DateTime]::UtcNow.Ticks.ToString())
                     if ($FilePath.EndsWith('.dll')) { [IO.File]::AppendAllText($FilePath, '-signed') }
                     [pscustomobject]@{ Path = $FilePath; Status = 'Valid'; SignerCertificate=$Certificate; TimeStamperCertificate=$Certificate }

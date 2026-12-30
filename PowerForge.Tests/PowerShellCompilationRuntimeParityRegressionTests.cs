@@ -263,7 +263,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.Equal(1, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
+        Assert.Equal(2, result.Manifest.RuntimeFallbackUnits);
         string Observe(string modulePath)
         {
             var escapedPath = modulePath.Replace("'", "''", StringComparison.Ordinal);

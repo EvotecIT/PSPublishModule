@@ -44,23 +44,34 @@ runs:
       run: |
         if ($env:TOOL_RUNTIME -notin @('osx-arm64', 'osx-x64')) { throw 'runtime must be osx-arm64 or osx-x64.' }
         $sourceRoot = [IO.Path]::GetFullPath($env:SOURCE_ROOT)
-        $buildScript = Join-Path $sourceRoot 'Build/Build-Project.ps1'
-        if (-not (Test-Path -LiteralPath $buildScript -PathType Leaf)) { throw "PowerForge build script was not found: $buildScript" }
+        $cliProject = Join-Path $sourceRoot 'PowerForge.Cli/PowerForge.Cli.csproj'
+        if (-not (Test-Path -LiteralPath $cliProject -PathType Leaf)) { throw "PowerForge CLI project was not found: $cliProject" }
+        # The CLI runs on the .NET 10 SDK set up above. Build-Project.ps1 imports the net10.0 module,
+        # which needs PowerShell 7.6 or later on the runner.
         $buildArguments = @(
-          '-NoLogo',
-          '-NoProfile',
-          '-File', $buildScript,
-          '-ToolsOnly',
-          '-Target', 'PowerForge',
-          '-Runtimes', $env:TOOL_RUNTIME,
-          '-Frameworks', 'net10.0',
-          '-Flavors', 'Portable',
-          '-Configuration', 'Release'
+          'run',
+          '--project', $cliProject,
+          '--configuration', 'Release',
+          '--framework', 'net10.0',
+          '--',
+          'release',
+          '--config', (Join-Path $sourceRoot 'Build/release.json'),
+          '--tools-only',
+          '--target', 'PowerForge',
+          '--rid', $env:TOOL_RUNTIME,
+          '--framework', 'net10.0',
+          '--flavor', 'Portable',
+          '--configuration', 'Release'
         )
         $maximumAttempts = 2
         for ($attempt = 1; $attempt -le $maximumAttempts; $attempt++) {
-          & pwsh @buildArguments
-          $buildExitCode = $LASTEXITCODE
+          Push-Location -LiteralPath $sourceRoot
+          try {
+            & dotnet @buildArguments
+            $buildExitCode = $LASTEXITCODE
+          } finally {
+            Pop-Location
+          }
           if ($buildExitCode -eq 0) { break }
           if ($attempt -eq $maximumAttempts) {
             throw "PowerForge source build failed after $attempt attempts with exit code $buildExitCode."

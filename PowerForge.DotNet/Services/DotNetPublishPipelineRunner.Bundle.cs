@@ -105,6 +105,7 @@ public sealed partial class DotNetPublishPipelineRunner
         RemoveCopiedPortableEvidence(plan, sourceArtefact, primaryDestination);
         var bundleExecutables = new List<(string Runtime, string Path)>();
         AddCopiedBundleExecutable(plan, sourceArtefact, primaryDestination, bundleExecutables);
+        string? copiedPrimaryExecutable = bundleExecutables.Select(entry => entry.Path).FirstOrDefault();
         var serviceDestinations = new List<string> { primaryDestination };
 
         foreach (var include in bundle.Includes ?? Array.Empty<DotNetPublishBundleIncludePlan>())
@@ -213,7 +214,7 @@ public sealed partial class DotNetPublishPipelineRunner
         {
             ValidateBundleSourceBeforeSigning(plan, outputDir, artefacts, bundleProvenanceSteps);
             signedFilePaths = _signer.TrySignOutput(outputDir, sign, signingProgress);
-            primaryExecutable = ResolvePrimaryExecutable(outputDir, runtime, sourceTargetPlan!.ExecutableIdentities, recursive: true)
+            primaryExecutable = ResolvePublishedProgram(sourceTargetPlan!, outputDir, runtime, recursive: true)
                 ?? throw new InvalidOperationException(
                     $"Signed bundle '{bundleId}' does not contain a primary executable matching the configured project identity.");
             FileVersionInfo versionInfo = FileVersionInfo.GetVersionInfo(primaryExecutable);
@@ -222,7 +223,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 versionInfo.InternalName,
                 versionInfo.OriginalFilename,
                 primaryExecutable);
-            if (!PortableExecutableIdentityMatches(executableIdentity, sourceTargetPlan.ExecutableIdentities))
+            if (!PortableExecutableIdentityMatches(executableIdentity, sourceTargetPlan!.ExecutableIdentities))
             {
                 throw new InvalidOperationException(
                     $"Signed bundle executable identity '{executableIdentity}' does not match the configured " +
@@ -306,11 +307,14 @@ public sealed partial class DotNetPublishPipelineRunner
         }
 
         var summary = SummarizeDirectory(outputDir, runtime);
-        primaryExecutable ??= ResolvePrimaryExecutable(
-            outputDir,
-            runtime,
-            sourceTargetPlan?.ExecutableIdentities ?? Array.Empty<string>(),
-            recursive: true);
+        if (primaryExecutable is null && sourceTargetPlan is not null)
+        {
+            // An included target can have a program with the same name, so prefer the one copied from the primary target.
+            primaryExecutable = File.Exists(copiedPrimaryExecutable)
+                ? copiedPrimaryExecutable
+                : ResolvePublishedProgram(sourceTargetPlan, outputDir, runtime, recursive: true);
+        }
+
         return new DotNetPublishArtefactResult
         {
             Category = DotNetPublishArtefactCategory.Bundle,
@@ -464,10 +468,7 @@ public sealed partial class DotNetPublishPipelineRunner
 
         string? sourceExecutable = !string.IsNullOrWhiteSpace(artefact.ExePath) && File.Exists(artefact.ExePath)
             ? Path.GetFullPath(artefact.ExePath)
-            : ResolvePrimaryExecutable(
-                artefact.OutputDir,
-                artefact.Runtime,
-                EnumerateEffectiveExecutableIdentities(target));
+            : ResolvePublishedProgram(target, artefact.OutputDir, artefact.Runtime);
         if (string.IsNullOrWhiteSpace(sourceExecutable))
             return;
 

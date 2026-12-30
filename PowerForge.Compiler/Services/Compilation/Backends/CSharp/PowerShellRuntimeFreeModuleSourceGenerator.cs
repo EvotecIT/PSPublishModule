@@ -131,7 +131,7 @@ internal static class PowerShellRuntimeFreeModuleSourceGenerator
         IEnumerable<PowerShellLoweredParameter> parameters)
     {
         builder.Append("    /// <summary>")
-            .Append(System.Security.SecurityElement.Escape(summary))
+            .Append(PowerShellBoundCSharpBackend.XmlDocumentationText(summary))
             .AppendLine("</summary>");
         foreach (var parameter in parameters)
         {
@@ -140,7 +140,7 @@ internal static class PowerShellRuntimeFreeModuleSourceGenerator
             builder.Append("    /// <param name=\"")
                 .Append(name)
                 .Append("\">Value supplied to the module initializer parameter ")
-                .Append(System.Security.SecurityElement.Escape(parameter.Symbol.Name))
+                .Append(PowerShellBoundCSharpBackend.XmlDocumentationText(parameter.Symbol.Name))
                 .AppendLine(".</param>");
         }
     }

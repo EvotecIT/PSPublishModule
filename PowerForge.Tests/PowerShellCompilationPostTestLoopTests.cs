@@ -58,7 +58,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
         });
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(advanced ? 4 : 0, result.Manifest!.CompiledMethods);
+        Assert.Equal(4, result.Manifest!.CompiledMethods);
         const string invocation =
             "Invoke-DoWhile -Start 0; Invoke-DoWhile -Start 5; " +
             "Invoke-DoUntil -Start 0; Invoke-DoUntil -Start 5; Invoke-ConstantPostTest; Invoke-BodyAssigned";

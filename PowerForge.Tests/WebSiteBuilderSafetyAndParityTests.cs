@@ -3,6 +3,7 @@ using System.Diagnostics;
 
 namespace PowerForge.Tests;
 
+[Collection(TraceListenerCollection.Name)]
 public class WebSiteBuilderSafetyAndParityTests
 {
     [Fact]

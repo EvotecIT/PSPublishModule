@@ -132,9 +132,9 @@ internal static class PowerShellGeneratedSourcePublisher
                         },
                         generatedRange = new
                         {
-                            startLine = generated.Line + entry.GeneratedStartLine - 1,
+                            startLine = generated.SourceLine + entry.GeneratedStartLine - 1,
                             startColumn = entry.GeneratedStartColumn,
-                            endLine = generated.Line + entry.GeneratedEndLine - 1,
+                            endLine = generated.SourceLine + entry.GeneratedEndLine - 1,
                             endColumn = entry.GeneratedEndColumn
                         }
                     }).ToArray(),
@@ -157,24 +157,33 @@ internal static class PowerShellGeneratedSourcePublisher
     private static string ToPortableRelativePath(string root, string path)
         => PathNormalization.GetRelativePath(root, Path.GetFullPath(path)).Replace('\\', '/');
 
-    private static GeneratedMethodLocation FindGeneratedMethod(string sourceDirectory, string generatedFile, string generatedName)
+    private static GeneratedMethodLocation FindGeneratedMethod(string sourceDirectory, string generatedFile, PowerShellCompiledMethod method)
     {
-        var pattern = @"^\s*(?:public|private|internal)\s+(?:static\s+)?[^=;""{}]+\s" +
-                      System.Text.RegularExpressions.Regex.Escape(generatedName) + @"\s*\(";
-        GeneratedMethodLocation? match = null;
         var path = Path.Combine(sourceDirectory, generatedFile);
         if (!File.Exists(path))
             throw new InvalidOperationException($"Generated method source '{generatedFile}' was not found while publishing source maps.");
-        var lines = File.ReadAllLines(path);
-        for (var index = 0; index < lines.Length; index++)
-        {
-            if (!System.Text.RegularExpressions.Regex.IsMatch(lines[index], pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant))
-                continue;
-            if (match is not null)
-                throw new InvalidOperationException($"Generated method '{generatedName}' was found more than once while publishing source maps.");
-            match = new GeneratedMethodLocation(generatedFile, index + 1);
-        }
-        return match ?? throw new InvalidOperationException($"Generated method '{generatedName}' was not found while publishing source maps.");
+        if (method.GeneratedSource.Length == 0)
+            throw new InvalidOperationException($"Generated method '{method.GeneratedName}' has no emitted source for source-map publication.");
+
+        // A name does not identify a method: host helpers and pipeline-stage overloads
+        // can reuse it in the same file. The complete emitted text does.
+        var source = File.ReadAllText(path);
+        var start = source.IndexOf(method.GeneratedSource, StringComparison.Ordinal);
+        if (start < 0)
+            throw new InvalidOperationException($"Generated method '{method.GeneratedName}' was not found while publishing source maps.");
+        if (source.IndexOf(method.GeneratedSource, start + 1, StringComparison.Ordinal) >= 0)
+            throw new InvalidOperationException($"Generated method '{method.GeneratedName}' was found more than once while publishing source maps.");
+
+        // The authored body is the first declaration. Its documentation precedes it,
+        // and any forwarding overload follows it.
+        var pattern = @"^\s*(?:public|private|internal)\s+(?:static\s+)?[^=;""{}]+\s" +
+                      System.Text.RegularExpressions.Regex.Escape(method.GeneratedName) + @"\s*\(";
+        var declaration = Array.FindIndex(method.GeneratedSource.Split('\n'), line =>
+            System.Text.RegularExpressions.Regex.IsMatch(line, pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant));
+        if (declaration < 0)
+            throw new InvalidOperationException($"Generated method '{method.GeneratedName}' has no declaration in its emitted source.");
+        var sourceLine = source.Take(start).Count(static character => character == '\n') + 1;
+        return new GeneratedMethodLocation(generatedFile, sourceLine + declaration, sourceLine);
     }
 
     private static GeneratedMethodLocation FindGeneratedLocation(string sourceDirectory, PowerShellCompilationBuildSpec spec, PowerShellCompiledMethod method)
@@ -190,7 +199,7 @@ internal static class PowerShellGeneratedSourcePublisher
                 : spec.Kind == PowerShellCompilationArtifactKind.Executable && method.SourceName == "<script>"
                     ? "CompiledPowerShellEntry.cs"
                     : "CompiledPowerShell.cs";
-            return FindGeneratedMethod(sourceDirectory, generatedFile, method.GeneratedName);
+            return FindGeneratedMethod(sourceDirectory, generatedFile, method);
         }
         var separator = method.SourceName.IndexOf('-');
         if (separator < 1 || separator == method.SourceName.Length - 1)
@@ -206,7 +215,7 @@ internal static class PowerShellGeneratedSourcePublisher
             for (var index = 0; index < lines.Length; index++)
             {
                 if (System.Text.RegularExpressions.Regex.IsMatch(lines[index], pattern, System.Text.RegularExpressions.RegexOptions.CultureInvariant))
-                    return new GeneratedMethodLocation(Path.GetFileName(path), index + 1);
+                    return new GeneratedMethodLocation(Path.GetFileName(path), index + 1, index + 1);
             }
         }
         throw new InvalidOperationException($"Generated lifecycle cmdlet class '{className}' was not found while publishing source maps.");
@@ -214,13 +223,17 @@ internal static class PowerShellGeneratedSourcePublisher
 
     private sealed class GeneratedMethodLocation
     {
-        internal GeneratedMethodLocation(string fileName, int line)
+        internal GeneratedMethodLocation(string fileName, int line, int sourceLine)
         {
             FileName = fileName;
             Line = line;
+            SourceLine = sourceLine;
         }
 
         internal string FileName { get; }
+        /// <summary>Line of the method declaration.</summary>
         internal int Line { get; }
+        /// <summary>First line of the emitted source, including documentation; statement positions are relative to it.</summary>
+        internal int SourceLine { get; }
     }
 }

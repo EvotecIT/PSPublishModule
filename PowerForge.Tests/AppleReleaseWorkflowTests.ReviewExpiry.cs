@@ -1,5 +1,4 @@
 using System.Globalization;
-using YamlDotNet.Serialization;
 
 namespace PowerForge.Tests;
 
@@ -14,38 +13,34 @@ public sealed partial class AppleReleaseWorkflowTests
     {
         var root = FindRepoRoot();
         var yaml = Read(root, ".github", "workflows", $"powerforge-apple-{workflow}.yml");
-        var document = new DeserializerBuilder().Build().Deserialize<Dictionary<object, object>>(yaml);
-        var jobs = (Dictionary<object, object>)document["jobs"];
-        var approval = (Dictionary<object, object>)jobs[job];
-        var steps = ((IEnumerable<object>)approval["steps"]).Cast<Dictionary<object, object>>().ToList();
-        var mutationIndex = steps.FindIndex(step => step.TryGetValue("name", out var name) && Equals(name, mutation));
+        var jobs = WorkflowYaml.Read(yaml)["jobs"].AsMapping();
+        var steps = WorkflowYaml.Steps(jobs[job]);
+        var mutationIndex = Array.FindIndex(steps, step => WorkflowYaml.TextOf(step, "name") == mutation);
         Assert.True(mutationIndex > 0, $"The protected mutation step was not found in {workflow}.");
         var guard = steps[mutationIndex - 1];
-        Assert.Equal("Require fresh review evidence", guard["name"]);
+        Assert.Equal("Require fresh review evidence", guard["name"].AsString());
         Assert.False(guard.ContainsKey("if"));
         Assert.False(steps[mutationIndex].ContainsKey("if"));
         var recoveryUploads = steps.Skip(mutationIndex + 1).Where(step =>
-            step.TryGetValue("uses", out var uses) && uses is string action &&
-            action.StartsWith("actions/upload-artifact@", StringComparison.Ordinal));
+            WorkflowYaml.TextOf(step, "uses")?.StartsWith("actions/upload-artifact@", StringComparison.Ordinal) == true);
         Assert.NotEmpty(recoveryUploads);
         Assert.All(recoveryUploads, upload => Assert.Equal(
-            "${{ always() && steps.review-freshness.outcome == 'success' }}", upload["if"]));
+            "${{ always() && steps.review-freshness.outcome == 'success' }}", upload["if"].AsString()));
 
         if (workflow == "screenshots")
         {
-            var capture = (Dictionary<object, object>)jobs["capture"];
-            var captureSteps = ((IEnumerable<object>)capture["steps"]).Cast<Dictionary<object, object>>();
+            var captureSteps = WorkflowYaml.Steps(jobs["capture"]);
             var provenance = Assert.Single(captureSteps, step =>
-                step.TryGetValue("name", out var name) && Equals(name, "Retain compact capture provenance"));
+                WorkflowYaml.TextOf(step, "name") == "Retain compact capture provenance");
             var pendingPngs = Assert.Single(captureSteps, step =>
-                step.TryGetValue("name", out var name) && Equals(name, "Retain captures for protected review"));
-            Assert.Equal("30", ((Dictionary<object, object>)provenance["with"])["retention-days"].ToString());
-            Assert.Equal("7", ((Dictionary<object, object>)pendingPngs["with"])["retention-days"].ToString());
+                WorkflowYaml.TextOf(step, "name") == "Retain captures for protected review");
+            Assert.Equal("30", provenance["with"].AsMapping()["retention-days"].AsString());
+            Assert.Equal("7", pendingPngs["with"].AsMapping()["retention-days"].AsString());
         }
 
         if (!CommandExists("pwsh")) return;
 
-        var script = (string)guard["run"];
+        var script = guard["run"].AsString();
         var now = DateTimeOffset.UtcNow;
         var environment = new Dictionary<string, string?>
         {

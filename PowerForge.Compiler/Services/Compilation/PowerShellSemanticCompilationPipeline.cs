@@ -116,11 +116,13 @@ internal sealed class PowerShellSemanticCompilationPipeline
             var actual = capturesCommandOutput
                 ? new PowerShellTypeFact(typeof(object), PowerShellTypeFactProvenance.CapturedCommandOutput,
                     "Consuming a local command collapses its success records to empty, one record, or an array.")
+                    { UncapturedReturnType = target.ReturnType.ClrType }
                 : target.ReturnType;
             if (actual.ClrType == call.Type.ClrType &&
                 actual.Provenance == call.Type.Provenance) continue;
             if (returnTypes.TryGetValue(target.Symbol.StableKey, out var previous) &&
-                previous.ClrType == actual.ClrType && previous.Provenance == actual.Provenance) continue;
+                previous.ClrType == actual.ClrType && previous.Provenance == actual.Provenance &&
+                previous.UncapturedReturnType == actual.UncapturedReturnType) continue;
             returnTypes[target.Symbol.StableKey] = actual;
             changed = true;
         }

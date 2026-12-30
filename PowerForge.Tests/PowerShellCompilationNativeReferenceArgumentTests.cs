@@ -81,7 +81,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("net10.0")]
     [InlineData("net472")]
-    public void NativeReferenceArguments_KeepTypedBranchReferenceAndUnknownOriginsHosted(string framework)
+    public void NativeReferenceArguments_KeepTypedCatchHostedAndOtherOriginsNativelyBound(string framework)
     {
         var document=PowerShellSourceParser.Parse("""
             function Read-Typed {[CmdletBinding()]param([string]$Content) $reader=[Xml.XmlReader]::Create([IO.StringReader]::new($Content));$document=[Xml.XmlDocument]::new();try{$document.Load($reader)}catch [Xml.XmlException]{$_.FullyQualifiedErrorId}}
@@ -92,7 +92,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             """,Path.Combine(Path.GetTempPath(),"closed-reference-catch-negatives.ps1"));
         var compiled=new PowerShellSemanticCompilationPipeline().Compile(new[]{document},framework,
             PowerShellCompilationCapabilities.HybridModule);
-        Assert.Empty(compiled.Emitted.Methods);
+        Assert.Equal(new[] { "Read_Branch", "Read_Reference", "Read_Transformed", "Read_Unknown" },
+            compiled.Emitted.Methods.Where(method => method.NativeFunctionBinding is not null).Select(method => method.GeneratedName).OrderBy(name => name, StringComparer.Ordinal).ToArray());
         Assert.Empty(new PowerShellSemanticCompilationPipeline().Compile(new[]{document},framework,
             PowerShellCompilationCapabilities.TypedLibrary).Emitted.Methods);
     }

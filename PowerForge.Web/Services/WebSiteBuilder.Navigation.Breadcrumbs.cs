@@ -4,19 +4,16 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using PowerForge.Web;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace PowerForge.Web;
 
 public static partial class WebSiteBuilder
 {
-    private static BreadcrumbItem[] BuildBreadcrumbs(SiteSpec spec, ContentItem item, MenuSpec[] menuSpecs)
+    private static BreadcrumbItem[] BuildBreadcrumbs(SiteSpec spec, ContentItem item, NavigationRuntime nav)
     {
         var localization = ResolveLocalizationConfig(spec);
         var current = NormalizeRouteForMatch(StripLanguagePrefix(localization, item.OutputPath));
         var crumbs = new List<BreadcrumbItem>();
-        var nav = BuildNavigation(spec, item, menuSpecs);
         var localizedHomeRoute = ApplyLanguagePrefixToRoute(spec, "/", item.Language);
 
         var homeTitle = FindNavTitle(nav, localizedHomeRoute) ?? FindNavTitle(nav, "/") ??
@@ -51,6 +48,7 @@ public static partial class WebSiteBuilder
 
     private static string? FindNavTitle(NavigationRuntime nav, string route)
     {
+        route = NormalizeRouteForMatch(route);
         foreach (var menu in nav.Menus)
         {
             var title = FindNavTitle(menu.Items, route);
@@ -92,7 +90,7 @@ public static partial class WebSiteBuilder
         {
             // Section and query links describe a view within a page, not its hierarchy label.
             if (!string.IsNullOrWhiteSpace(item.Url) && item.Url.IndexOfAny(['#', '?']) < 0 &&
-                string.Equals(NormalizeRouteForMatch(item.Url), NormalizeRouteForMatch(route), StringComparison.OrdinalIgnoreCase))
+                string.Equals(NormalizeRouteForMatch(item.Url), route, StringComparison.OrdinalIgnoreCase))
                 return item.Title;
 
             var sectionTitle = FindNavTitle(item.Sections, route);

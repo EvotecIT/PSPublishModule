@@ -112,7 +112,7 @@ public static partial class WebSiteBuilder
     private static readonly System.Text.RegularExpressions.Regex SiteRelativeLinkPattern = new(
         "href=\"(?<href>[^\"]*)\"(?<marker>\\s+data-pf-bench-site-relative)",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant,
-        TimeSpan.FromSeconds(1));
+        WebRegex.BuildTimeout);
 
     private static Func<string, string?> BuildBenchmarkPartialResolver(SiteSpec spec, string rootPath)
     {

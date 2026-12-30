@@ -275,7 +275,7 @@ public sealed class AuthenticodeSigningService
             request.WindowsIncludeChain, request.TimeStampServer, fallback, request.OverwriteSigned);
         int reused = 0, timestampOnlyCount = 0;
         long providerTicks = 0, validationTicks = 0, repairTicks = 0;
-        var signedFiles = SignScheduled(filesToSign, request, new[] { "Set-AuthenticodeSignature", "Get-AuthenticodeSignature" }, (createPowerShell, target) =>
+        var signedFiles = SignScheduled(filesToSign, request, new[] { "Set-AuthenticodeSignature", "Get-AuthenticodeSignature" }, (createPowerShell, target, onCaller) =>
         {
             PSObject Verify(string path)
             {
@@ -294,15 +294,23 @@ public sealed class AuthenticodeSigningService
             bool timestampOnly = partialSignatures.Contains(target);
             PSObject Sign(string file)
             {
+                if (onCaller is null) return SignCore(file, createPowerShell);
+                PSObject? signature = null;
+                onCaller(() => signature = SignCore(file, CreatePowerShell));
+                return signature!;
+            }
+
+            PSObject SignCore(string file, Func<PowerShell> provider)
+            {
                 if (timestampOnly)
                 {
                     var existing = InvokeMany("Get-AuthenticodeSignature", ps =>
-                        ps.AddParameter("LiteralPath", GetWindowsAuthenticodePath(file)), createPowerShell).Single();
+                        ps.AddParameter("LiteralPath", GetWindowsAuthenticodePath(file)), provider).Single();
                     if (existing.Properties["Status"]?.Value?.ToString() != "Valid" ||
                         existing.Properties["SignerCertificate"]?.Value is not X509Certificate2 certificate ||
                         certificate.Thumbprint != request.Certificate.Thumbprint)
                         throw new InvalidOperationException($"Signature changed before timestamp recovery for '{target}'.");
-                    return FinishTimestamp(existing, file);
+                    return FinishTimestamp(existing, file, provider);
                 }
                 var watch = Stopwatch.StartNew();
                 var result = InvokeMany("Set-AuthenticodeSignature", ps =>
@@ -313,7 +321,7 @@ public sealed class AuthenticodeSigningService
                     ps.AddParameter("IncludeChain", request.WindowsIncludeChain);
                     ps.AddParameter("HashAlgorithm", request.HashAlgorithm);
                     if (request.OverwriteSigned) ps.AddParameter("Force");
-                }, createPowerShell);
+                }, provider);
                 System.Threading.Interlocked.Add(ref providerTicks, watch.Elapsed.Ticks);
                 if (result.Count != 1)
                     throw new InvalidOperationException($"Authenticode signing did not return exactly one signature for '{target}'.");
@@ -321,16 +329,16 @@ public sealed class AuthenticodeSigningService
                 var status = signature.Properties["Status"]?.Value?.ToString();
                 if (!string.Equals(status, "Valid", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException($"Authenticode signing failed for '{target}': {status}. {signature.Properties["StatusMessage"]?.Value}");
-                return FinishTimestamp(signature, file);
+                return FinishTimestamp(signature, file, provider);
             }
 
-            PSObject FinishTimestamp(PSObject signature, string file)
+            PSObject FinishTimestamp(PSObject signature, string file, Func<PowerShell> provider)
             {
                 if (!string.IsNullOrWhiteSpace(request.TimeStampServer) &&
                     signature.Properties["TimeStamperCertificate"] is { Value: null })
                 {
                     var watch = Stopwatch.StartNew();
-                    using var repair = createPowerShell();
+                    using var repair = provider();
                     using var script = new StreamReader(typeof(AuthenticodeSigningService).Assembly.GetManifestResourceStream("PowerForge.Repair-Timestamp.ps1")!);
                     repair.AddScript(script.ReadToEnd())
                         .AddArgument(signature).AddArgument(GetWindowsAuthenticodePath(file))
@@ -349,7 +357,9 @@ public sealed class AuthenticodeSigningService
             if (hit) System.Threading.Interlocked.Increment(ref reused);
             else if (timestampOnly) System.Threading.Interlocked.Increment(ref timestampOnlyCount);
             return (output, !hit && !timestampOnly);
-        });
+        }, pipelineBinaries: allowReuse && filesToSign.Length >= 32 &&
+            filesToSign.All(path => path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ||
+                                    path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)));
         _logger.Info($"Authenticode: {signedFiles.Count - reused - timestampOnlyCount} signed, {reused} reused, {timestampOnlyCount} timestamped without re-signing. " +
             $"Cumulative signing and timestamping {TimeSpan.FromTicks(providerTicks):c}, " +
             $"timestamp recovery {TimeSpan.FromTicks(repairTicks):c}, verification {TimeSpan.FromTicks(validationTicks):c}.");
@@ -358,7 +368,7 @@ public sealed class AuthenticodeSigningService
 
     private IReadOnlyList<PSObject> SignWithOpenAuthenticode(string[] files, AuthenticodeSignRequest request)
     {
-        return SignScheduled(files, request, new[] { "Set-OpenAuthenticodeSignature", "Get-OpenAuthenticodeSignature" }, (createPowerShell, file) =>
+        return SignScheduled(files, request, new[] { "Set-OpenAuthenticodeSignature", "Get-OpenAuthenticodeSignature" }, (createPowerShell, file, _) =>
         {
             if (!request.OverwriteSigned && GetOpenSignatures(file, allowUnsigned: true, createPowerShell).Count > 0)
                 return (null, false);
@@ -391,14 +401,22 @@ public sealed class AuthenticodeSigningService
         string[] files,
         AuthenticodeSignRequest request,
         string[] signingCommands,
-        Func<Func<PowerShell>, string, (PSObject? Signature, bool UsedKey)> signOne)
+        Func<Func<PowerShell>, string, Action<Action>?, (PSObject? Signature, bool UsedKey)> signOne,
+        bool pipelineBinaries = false)
     {
         var results = new PSObject?[files.Length];
         var progress = new SigningProgress(_logger, files.Length);
         var parallelism = files.Length > 1 ? SigningScheduler.ResolveParallelism(request.MaxDegreeOfParallelism) : 1;
+        // Keep explicit serial mode entirely inline. By default overlap binary I/O
+        // and verification, but marshal every private-key operation to this thread.
+        bool pipeline = pipelineBinaries && parallelism == 1 && request.MaxDegreeOfParallelism == 0 &&
+                        string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SigningScheduler.ParallelismEnvironmentVariable));
+        if (pipeline) parallelism = 2;
         var pool = parallelism > 1 ? TryCreateSigningRunspacePool(signingCommands, Math.Min(parallelism, files.Length - 1)) : null;
         if (pool is null)
             parallelism = 1;
+        else if (pipeline)
+            _logger.Verbose("Preparing and verifying two binaries at a time with serial key access on the caller.");
         else
             _logger.Verbose($"Signing files one at a time until the key is used, then up to {parallelism} file(s) at a time.");
 
@@ -413,13 +431,13 @@ public sealed class AuthenticodeSigningService
                 ps.RunspacePool = pool;
                 return ps;
             };
-            var outcome = SigningScheduler.Run(
+            var outcome = SigningScheduler.RunWithCaller(
                 files.Length,
                 parallelism,
-                index =>
+                (index, dispatch) =>
                 {
                     var onCaller = pool is null || Environment.CurrentManagedThreadId == callerThread;
-                    var item = signOne(onCaller ? CreatePowerShell : createPooled, files[index]);
+                    var item = signOne(onCaller ? CreatePowerShell : createPooled, files[index], pipeline && !onCaller ? dispatch : null);
                     results[index] = item.Signature;
                     // Recovered and preserved signatures cannot unlock a hardware key.
                     return item.UsedKey ? SigningItemOutcome.Signed : SigningItemOutcome.Skipped;
@@ -432,7 +450,7 @@ public sealed class AuthenticodeSigningService
                 foreach (var later in failures.Skip(1))
                     _logger.Warn($"Signing also failed for '{files[later.Index]}': {later.Error?.Message}");
                 var first = failures[0];
-                var hint = SigningScheduler.ProviderHint(failures.Select(failure => failure.Error?.Message), parallelism);
+                var hint = SigningScheduler.ProviderHint(failures.Select(failure => failure.Error?.Message), pipeline ? 1 : parallelism);
                 _logger.Warn($"Signing failed for {failures.Count} file(s), {outcome.Attempted.Count(value => !value)} not attempted.{hint}");
                 ExceptionDispatchInfo.Capture(
                     first.Error ?? new InvalidOperationException($"Authenticode signing failed for '{files[first.Index]}'.")).Throw();

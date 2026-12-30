@@ -21,6 +21,7 @@ PowerShell compilation, backups and the PowerForge Studio desktop app.
 - `PowerForge.Backups*/`: database backup service and CLI.
 - `PowerForgeStudio.*/`: Studio domain, orchestrator, CLI and WPF app (Windows only).
 - Tests: `PowerForge.Tests/` (main xUnit suite), `PowerForge.Generators.Tests/`,
+  `PSPublishModule.Documentation.Tests/` (module documentation, with the module's own packages),
   `PowerForge.Web.Protocols.Tests/`, `PowerForge.Backups.Tests/`,
   `PowerForgeStudio.Tests/`, `PowerForgeStudio.Wpf.Tests/`,
   `PowerForge.Net472SmokeTests/`. `Tests/` holds sample projects that tests and

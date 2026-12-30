@@ -73,6 +73,10 @@ public sealed partial class MissingFunctionsAnalyzer
                 continue;
 
             moduleVariableNames ??= GetModuleScriptVariableNames(source);
+            // Both spellings refer to the same variable. Outside a binding
+            // context even an unqualified read can fall back to module state.
+            name = LocalVariableName(name);
+            if (name == "_" && BindsCurrentItem(variable)) continue;
             if ((!moduleVariableNames.Contains(name) && !data.StateVariables(source.Name).Contains(name, StringComparer.OrdinalIgnoreCase)) || IsLocalDeclaration(variable))
                 continue;
             if (!IsProvenLocalRead(variable, name))
@@ -90,6 +94,23 @@ public sealed partial class MissingFunctionsAnalyzer
             }
         }
         return null;
+
+        bool BindsCurrentItem(Ast read)
+        {
+            for (Ast? node = read; node != null; node = node.Parent)
+            {
+                if (node.Parent is CatchClauseAst or TrapStatementAst ||
+                    node.Parent is SwitchStatementAst statement && !ReferenceEquals(statement.Condition, node) ||
+                    node is NamedBlockAst { BlockKind: TokenKind.Process, Parent: ScriptBlockAst process } &&
+                    (ReferenceEquals(process, root) || process.Parent is FunctionDefinitionAst))
+                    return true;
+                if (node is ScriptBlockAst scope)
+                    return scope.Parent is ScriptBlockExpressionAst callback &&
+                        (callback.Parent is SwitchStatementAst ||
+                         CanReadEnclosingScope(scope) && visibility!.BindsPipelineItem(callback));
+            }
+            return false;
+        }
 
         bool IsProvenLocalRead(Ast read, string name)
             => !removals.Any(removal => removal.Affects(name) &&
@@ -216,13 +237,20 @@ param($module)
                ReferenceEquals(assignment.Left, target);
     }
 
+    private static string LocalVariableName(string name) =>
+        name.Equals("PSItem", StringComparison.OrdinalIgnoreCase) ? "_" : name;
+
+    private static bool IsLocalName(VariableExpressionAst variable, string name) =>
+        (variable.VariablePath.IsUnqualified || variable.VariablePath.IsLocal) &&
+        string.Equals(LocalVariableName(PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(variable.VariablePath.UserPath)),
+            name, StringComparison.OrdinalIgnoreCase);
+
     private static bool HasLocalBinding(
         Ast read,
         string name,
         ScriptBlockAst root,
         Func<ScriptBlockAst, bool> canReadEnclosingScope)
     {
-        var comparer = StringComparer.OrdinalIgnoreCase;
         // A direct earlier assignment in the same executing statement block initializes this local.
         // Assignments in sibling branches or nested functions do not prove the binding.
         ParameterAst? defaultParameter = null;
@@ -234,11 +262,12 @@ param($module)
             {
                 var parameters = (scope.ParamBlock?.Parameters ?? (scope.Parent as FunctionDefinitionAst)?.Parameters)
                     ?.TakeWhile(item => !ReferenceEquals(item, defaultParameter));
-                if (parameters?.Any(item => comparer.Equals(item.Name.VariablePath.UserPath, name)) == true)
+                if (parameters?.Any(item => IsLocalName(item.Name, name)) == true)
                     return true;
                 if (defaultParameter is null &&
                     (ReferenceEquals(scope, root) || scope.Parent is FunctionDefinitionAst) &&
-                    name.Equals("PSBoundParameters", StringComparison.OrdinalIgnoreCase))
+                    (name.Equals("PSBoundParameters", StringComparison.OrdinalIgnoreCase) ||
+                     name.Equals("input", StringComparison.OrdinalIgnoreCase)))
                     return true;
                 // begin runs in the same function scope before process and end.
                 if (defaultParameter is null && scope.BeginBlock is { } begin &&
@@ -248,7 +277,7 @@ param($module)
                     return false;
             }
             if (node.Parent is ForEachStatementAst loop && ReferenceEquals(loop.Body, node) &&
-                comparer.Equals(loop.Variable.VariablePath.UserPath, name))
+                IsLocalName(loop.Variable, name))
                 return true;
             if (node is StatementAst && node.Parent is StatementBlockAst statements &&
                 HasPriorAssignment(statements.Statements, node, name))
@@ -264,9 +293,7 @@ param($module)
         => statements.Any(statement => statement.Extent.EndOffset <= before.Extent.StartOffset &&
             (statement is AssignmentStatementAst { Operator: TokenKind.Equals } assignment &&
              PowerShellAssignmentTargetPolicy.FindDirectVariable(assignment.Left) is { } assigned &&
-             (assigned.VariablePath.IsUnqualified || assigned.VariablePath.IsLocal) &&
-             string.Equals(PowerShellAssignmentTargetPolicy.GetUnscopedVariableName(assigned.VariablePath.UserPath),
-                 name, StringComparison.OrdinalIgnoreCase) ||
+             IsLocalName(assigned, name) ||
              statement is PipelineAst { PipelineElements.Count: 1 } pipeline &&
              pipeline.PipelineElements[0] is CommandAst command &&
              PowerShellVariableRemovalPolicy.EstablishesLocalBinding(command, name)));

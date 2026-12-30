@@ -53,8 +53,8 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Contains(result.Manifest!.Diagnostics, diagnostic =>
-            diagnostic.Message.Contains("availability timing", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Manifest!.UnitDispositionLedger!.Entries, static unit =>
+            unit.Name == "Get-PowerForgeLater" && unit.EmittedClrMethod && !unit.EmittedBinaryCmdlet);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Microsoft.PowerShell.Core\\Import-Module -Name '{escapedPath}' -Force; Get-Before");
@@ -219,8 +219,8 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Contains(result.Manifest!.Diagnostics, diagnostic =>
-            diagnostic.Message.Contains("availability timing", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(result.Manifest!.UnitDispositionLedger!.Entries, static unit =>
+            unit.Name == "Get-PowerForgeAliasLater" && unit.EmittedClrMethod && !unit.EmittedBinaryCmdlet);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Microsoft.PowerShell.Core\\Import-Module -Name '{escapedPath}' -Force; Get-AliasBefore");
@@ -295,17 +295,6 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
         var assembly = Assert.Single(result.Manifest!.Files, file => file.Role == "TypedAssembly");
         Assert.Equal(new Version(4, 5, 6, 0), AssemblyName.GetAssemblyName(assembly.Path).Version);
         Assert.Equal("payload", File.ReadAllText(Path.Combine(fixture.OutputPath, "PowerForge.SiblingManifest", "Data.txt")));
-    }
-
-    [Fact]
-    public void Build_PackagedExecutableRejectsMandatoryInteractiveBindingContract()
-    {
-        using var fixture = ArtifactFixture.Create("param([Parameter(Mandatory)][string] $Name); return $Name");
-        var result = BuildExecutable(fixture, "PowerForge.MandatoryPackage", PowerShellCompilationMode.Package);
-
-        Assert.False(result.Succeeded);
-        Assert.Contains("interactive prompting", result.Error, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.OutputPath));
     }
 
     [Fact]

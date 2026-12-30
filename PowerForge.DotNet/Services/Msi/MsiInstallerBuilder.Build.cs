@@ -282,6 +282,9 @@ internal sealed partial class MsiInstallerBuilder
         DotNetPublishPlan plan,
         PowerForgeInstallerDefinition definition)
     {
+        if (!string.IsNullOrWhiteSpace(definition.Product.IconPath) && !Path.IsPathRooted(definition.Product.IconPath))
+            definition.Product.IconPath = DotNetPublishPaths.ResolvePath(plan.ProjectRoot, definition.Product.IconPath!);
+
         if (definition.LicenseAgreement is not { Enabled: true } licenseAgreement ||
             string.IsNullOrWhiteSpace(licenseAgreement.Path) ||
             Path.IsPathRooted(licenseAgreement.Path))

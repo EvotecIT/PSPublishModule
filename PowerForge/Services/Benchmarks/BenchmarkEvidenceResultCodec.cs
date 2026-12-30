@@ -396,7 +396,8 @@ internal static class BenchmarkEvidenceResultCodec
     private static BenchmarkOutputValidation[] DistinctValidations(IEnumerable<BenchmarkOutputValidation> validations)
         => validations
             .GroupBy(value => (value.Library ?? string.Empty) + "" + (value.Case ?? string.Empty) + "" +
-                              (value.Status?.ToString() ?? string.Empty) + "" + (value.Detail ?? string.Empty), StringComparer.Ordinal)
+                              (value.Status?.ToString() ?? string.Empty) + "" + (value.Detail ?? string.Empty) + "\u001f" +
+                              (value.Parameters is null ? string.Empty : BenchmarkEvidenceCellBuilder.FormatParameters(value.Parameters)), StringComparer.Ordinal)
             .Select(group => group.First())
             .ToArray();
 

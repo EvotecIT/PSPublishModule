@@ -174,7 +174,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
         var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
             fixture.ScriptPath,
             PowerShellCompilationMode.Strict,
-            targetFramework: "net10.0"));
+            targetFramework: "net472"));
         var function = Assert.Single(Assert.Single(plan.Files).Units);
 
         Assert.False(function.IsCompilable);

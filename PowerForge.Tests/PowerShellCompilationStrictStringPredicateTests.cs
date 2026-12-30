@@ -52,6 +52,6 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             Mode = PowerShellCompilationMode.Strict, TargetFramework = "net10.0"
         });
         Assert.False(check.CanProceed);
-        Assert.Contains(check.Diagnostics, item => item.Message.Contains("Typed indexing", StringComparison.Ordinal));
+        Assert.Contains(check.Diagnostics, item => item.Message.Contains("'$Error'", StringComparison.Ordinal));
     }
 }

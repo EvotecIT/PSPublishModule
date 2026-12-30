@@ -20,7 +20,6 @@ public static partial class WebSiteBuilder
                 sources[path] = item;
             }
         }
-        foreach (var path in WebAgentReadiness.WriteContentMarkdownArtifacts(outputRoot, spec.AgentReadiness.MarkdownArtifacts, sources))
-            UpdatedSink.Value?.Invoke(path);
+        WebAgentReadiness.WriteContentMarkdownArtifacts(outputRoot, spec.AgentReadiness.MarkdownArtifacts, sources, UpdatedSink.Value);
     }
 }

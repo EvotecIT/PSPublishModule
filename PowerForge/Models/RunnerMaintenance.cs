@@ -37,6 +37,15 @@ public sealed class RunnerMaintenanceSpec
     /// <summary>Free-space target in GiB retained across deferred pressure cleanup.</summary>
     public int TargetFreeGiB { get; set; } = 30;
 
+    /// <summary>
+    /// Hours that output from finished jobs stays in a runner's private job temp, whatever its file type. Zero removes it when the
+    /// job ends. When omitted, ordinary output is removed when the job ends and entries that hold packages, keys or databases are kept.
+    /// </summary>
+    public int? JobTempRetentionHours { get; set; }
+
+    /// <summary>Minutes that NuGet downloads stay in job temp. When omitted, job downloads are kept.</summary>
+    public int? JobDownloadRetentionMinutes { get; set; }
+
     /// <summary>Days of inactivity before an unchanged recorded CI checkout can be retired.</summary>
     public int WorkspaceRetentionDays { get; set; } = 3;
 
@@ -54,6 +63,12 @@ public sealed class RunnerMaintenanceSpec
 
     /// <summary>Optional retained Docker builder-cache budget. Images, containers and volumes are outside this policy.</summary>
     public int? DockerBuilderCacheGiB { get; set; }
+
+    /// <summary>
+    /// Coordination directory used by <c>powerforge apple-simulator</c> on this Mac. When set, the scheduled pass clears the wallpaper
+    /// preview caches of simulators that are shut down. Simulators, apps and their data are outside this policy.
+    /// </summary>
+    public string? AppleSimulatorSessionRootPath { get; set; }
 
     /// <summary>Optional retention of superseded Windows build tooling, enabled on the machine by its operator.</summary>
     public RunnerWindowsToolRetention? WindowsToolRetention { get; set; }

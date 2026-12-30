@@ -159,10 +159,10 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Theory]
     [InlineData("net10.0")]
     [InlineData("net472")]
-    public void Analyze_HybridModuleRetainsUnresolvedHostTypeWithoutNativeBinding(string targetFramework)
+    public void Analyze_HybridModuleRetainsUnresolvedParameterType(string targetFramework)
     {
         using var fixture = ArtifactFixture.Create(
-            "function Read-Session { param([Microsoft.PowerShell.Commands.WebRequestSession] $Session) return 42 }", ".psm1");
+            "function Read-Session { param([Generic.Missing.Commands.Session] $Session) return 42 }", ".psm1");
         var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
             fixture.ScriptPath,
             PowerShellCompilationMode.Hybrid,
@@ -180,6 +180,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [InlineData("net472")]
     public void Analyze_HybridModuleAllowsKnownHostTypeWithNativeBinding(string targetFramework)
     {
+        // Compiling from PowerShell always finds this assembly loaded.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(System.Reflection.Assembly
+            .Load("Microsoft.PowerShell.Commands.Utility").GetType("Microsoft.PowerShell.Commands.WebRequestSession", throwOnError: true)!.TypeHandle);
         using var fixture = ArtifactFixture.Create(
             "function Read-Session { param([Microsoft.PowerShell.Commands.WebRequestSession] $Session,$Name) return $Session.$Name }", ".psm1");
         var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
@@ -346,7 +349,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             new[] { "System.Object", "System.Int32", "42", "1", "2", "Ada" },
             compiled.Split(Environment.NewLine));
         var generated = File.ReadAllText(Path.Combine(result.GeneratedSourcePath!, "CompiledPowerShell.cs"));
-        Assert.Contains("Copy_UntypedValue(object Value)", generated, StringComparison.Ordinal);
+        Assert.Contains("Copy_UntypedValue(object Value,", generated, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -510,11 +513,9 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         {
             var unit = Assert.Single(result.Manifest.UnitDispositionLedger!.Entries, unit => unit.Name == name);
             Assert.True(unit.EmittedClrMethod);
-            // The private helper retains its authored module entrypoint alongside its CLR method.
-            Assert.Equal(name == "Join-Position", unit.RetainedHostedSource);
+            Assert.True(unit.UsesNativeFunctionBinding);
+            Assert.False(unit.RetainedHostedSource);
         }
-        Assert.True(Assert.Single(result.Manifest.UnitDispositionLedger!.Entries,
-            unit => unit.Name == "Get-FallbackValue").UsesNativeFunctionBinding);
         const string proof = "Get-Position; [int](Get-FallbackValue) -gt 2000";
         var original = RunModuleProof(fixture.ScriptPath, proof, host);
         var compiled = RunModuleProof(result.ArtifactPath!, proof, host);

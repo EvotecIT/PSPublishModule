@@ -2,8 +2,10 @@
 
 These results describe two fixed external packets on Windows x64 with SDK
 10.0.404. The public module probes, external assessment runner, workload
-observers and semantic oracle use the pinned PowerShell 7.6.6 package.
-Applicable oracle cases also run on Windows PowerShell 5.1.
+observers and semantic oracle used the PowerShell 7.6.6 package that was pinned
+for these runs. The current reference host is PowerShell 7.6.11, and the
+measurements below keep the version they ran on. Applicable oracle cases also
+run on Windows PowerShell 5.1.
 
 An emitted unit is a complete CLR method in the final output. A smaller compiled
 region inside retained source does not count as another emitted unit. An
@@ -106,6 +108,30 @@ and exit code through the source, built, and installed entry points on
 PowerShell 7.6.6. The file-scan difference still keeps the workflow outside
 the matched count. Basic Hybrid entries also preserve bare unknown switches
 in `$args`, as verified against PowerShell 7.6.6 and Windows PowerShell 5.1.
+
+### Results on PowerShell 7.6.11
+
+A run on 2026-12-29 repeated the 30 `net10.0` lanes on PowerShell 7.6.11 with
+compiler `43a4458a8`. Every lane ends with the same outcome as in the qualified
+baseline: 24 match, two differ, and four stop during analysis. The
+`Format-SourceHygiene` unknown-switch message now matches the source in the
+built and installed copies.
+
+Six of the seven external workloads pass on the same host, with 29 scenarios on
+the original, built, and installed surfaces. Locksmith2 needs an approved AD and
+AD CS lab and was not run. The ten Windows PowerShell 5.1 lanes were not run
+either, because the packet pins 5.1.26100.9818 and the test machine has a newer
+build. The committed baselines therefore still hold the earlier complete runs.
+
+The updated external packet has a new hash, so `Invoke-ExternalAssessment.ps1`
+currently reports a `packetSha256` regression and stops before it compares
+workload counts with the committed baseline. A complete run with the lab and
+`-RefreshBaseline` restores that comparison.
+
+PowerShell wraps error text to the console width, so an error that quotes a
+missing path can break at a different word in the source, built, and installed
+case folders. `list-dir-tree` and `list-empty-dirs` differed for that reason in
+one workspace and matched in a shorter one.
 
 Separate delivery checks used private side-by-side installations. PSWriteColor
 1.0.6 and 1.0.7 each passed the same two cases on both pinned hosts. Adding
@@ -463,7 +489,7 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) 'PowerForgeCoverage'
     -EvidencePath "$scratch/external.json" -ExecuteWorkloads -RefreshBaseline
 ```
 
-Run external execution in PowerShell 7.6.6 with the Windows module and lab
+Run external execution in PowerShell 7.6.11 with the Windows module and lab
 prerequisites in the [corpus README](../Benchmarks/PowerShellCompilation/Corpus/README.md).
 
 Both commands acquire exact hashes from the checked-in packets. Public module
@@ -473,6 +499,8 @@ the ten probes do not separately compare original modules. External assessment
 with `-ExecuteWorkloads` runs the reviewed complete-workload contracts; without
 that option it performs acquisition and census only. `-RefreshBaseline` deliberately
 records new measured counts. Omit it for comparison against the committed counts.
+The external comparison stops at the packet hash until a complete run refreshes
+its baseline, as described in the [7.6.11 results](#results-on-powershell-7611).
 The public refresh requires the complete module packet on the baseline host.
 It keeps the comparison to the previous Hybrid results and saves the run report
 before replacing the Hybrid baseline. The Strict timing budgets remain in place.
@@ -644,7 +672,7 @@ own bodies.
 
 ## Semantic and performance limits
 
-Windows compiler CI downloads and verifies the pinned PowerShell **7.6.6** archive,
+Windows compiler CI downloads and verifies the pinned PowerShell **7.6.11** archive,
 sets `POWERFORGE_PWSH76_PATH` and
 `POWERFORGE_REQUIRE_PINNED_SEMANTIC_HOSTS=true`, and selects the semantic oracle in
 the normal compiler tests. The report records pass/fail/skip counts and refuses

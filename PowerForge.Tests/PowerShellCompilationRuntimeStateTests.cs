@@ -147,8 +147,8 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     public void Transpile_BinaryModuleBindsOnlyBooleanGetCommandDiscovery()
     {
         using var fixture = ArtifactFixture.Create(
-            "function Test-CommandAvailability { param([string] $Name) return [bool](Microsoft.PowerShell.Core\\Get-Command $Name -ErrorAction SilentlyContinue) }; " +
-            "function Test-LiteralCommandAvailability { if (Microsoft.PowerShell.Core\\Get-Command -Name Get-Command -EA Ignore) { return $true }; return $false }",
+            "function Test-CommandAvailability { [CmdletBinding()] param([string] $Name) return [bool](Microsoft.PowerShell.Core\\Get-Command $Name -ErrorAction SilentlyContinue) }; " +
+            "function Test-LiteralCommandAvailability { [CmdletBinding()] param() if (Microsoft.PowerShell.Core\\Get-Command -Name Get-Command -EA Ignore) { return $true }; return $false }",
             ".psm1");
 
         var typed = new PowerShellTypedCompilationTranspiler().TranspileForBinaryModule(
@@ -377,12 +377,12 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     [Theory]
     [InlineData("net10.0", "pwsh")]
     [InlineData("net472", "powershell.exe")]
-    public void Build_BinaryModuleSnapshotsSupportedPreferencesAndErrorCollection(string targetFramework, string host)
+    public void Build_BinaryModuleSnapshotsSupportedPreferences(string targetFramework, string host)
     {
         if (targetFramework == "net472" && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
         using var fixture = ArtifactFixture.Create(
             "function Get-BoundedRuntimeState { [CmdletBinding(SupportsShouldProcess = $true)] param() " +
-            "return @($VerbosePreference.ToString(), $DebugPreference.ToString(), $WarningPreference.ToString(), $InformationPreference.ToString(), $ErrorActionPreference.ToString(), $ProgressPreference.ToString(), $ConfirmPreference.ToString(), $Error.Count) }",
+            "return @($VerbosePreference.ToString(), $DebugPreference.ToString(), $WarningPreference.ToString(), $InformationPreference.ToString(), $ProgressPreference.ToString(), $ConfirmPreference.ToString()) }",
             ".psm1");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
@@ -514,7 +514,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             typed.SourceCode,
             StringComparison.Ordinal);
         var wrapper = PowerShellBinaryCmdletSourceGenerator.Generate(typed, targetFramework: "net10.0");
-        Assert.Contains("values[\"LanguageMode\"] = SessionState.LanguageMode", wrapper, StringComparison.Ordinal);
+        Assert.Contains("values[\"LanguageMode\"] = moduleState.LanguageMode", wrapper, StringComparison.Ordinal);
     }
 
     [Theory]

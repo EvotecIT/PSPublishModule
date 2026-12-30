@@ -98,8 +98,30 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
         Assert.True(root.RetainedHostedSource);
     }
 
+    [WindowsX64Fact]
+    public void Build_HybridNativeScriptRootPreservesExitInsideFunctions()
+    {
+        using var fixture = ArtifactFixture.Create(
+            "function Read-Exit { param($Leave) try { if ($Leave) { exit 4 }; 'stays' } finally { 'cleanup' } }; Read-Exit 0; Read-Exit 1; 'after'");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath, fixture.OutputPath, "PowerForge.NativeRootExit",
+            PowerShellCompilationArtifactKind.Executable, PowerShellCompilationMode.Hybrid,
+            allowUnreviewedDependencyResolution: true)
+        {
+            TargetContract = PowerShellCompilationTargetContractService.Create(
+                PowerShellCompilationArtifactKind.Executable, PowerShellCompilationMode.Hybrid,
+                "net10.0", "win-x64", false, false, PowerShellCompilationExecutableOptimization.None, true)
+        });
+        Assert.True(result.Succeeded, result.Error + System.Environment.NewLine + result.BuildOutput);
+        Assert.All(result.Manifest!.UnitDispositionLedger!.Entries, static unit => Assert.False(unit.RetainedHostedSource, unit.Name));
+        var original = RunProcess("pwsh", "-NoProfile", "-NonInteractive", "-File", fixture.ScriptPath);
+        var generated = RunProcess(result.ArtifactPath!);
+        Assert.Equal(4, original.ExitCode);
+        Assert.Equal((original.ExitCode, original.StandardOutput, original.StandardError),
+            (generated.ExitCode, generated.StandardOutput, generated.StandardError));
+    }
+
     [Theory]
-    [InlineData("function Get-Blocked { exit 1 }; Get-Blocked")]
     [InlineData("function Foo { 1 }; $function:Foo = { 2 }; Foo")]
     public void Explain_HybridNativeScriptRootRetainsUnsupportedDeclarations(string source)
     {

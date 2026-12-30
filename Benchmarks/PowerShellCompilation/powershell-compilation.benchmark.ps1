@@ -19,6 +19,8 @@ $defaultRid = if ($IsWindows) { "win-$architecture" } elseif ($IsMacOS) { "osx-$
 $runtimeIdentifier = Get-BenchmarkInput RuntimeIdentifier $defaultRid
 
 New-Item -ItemType Directory -Path $buildRoot -Force | Out-Null
+# The module loads its compiler library only when a command needs it.
+[void][Reflection.Assembly]::LoadFrom((Join-Path (Split-Path -Parent ([PowerForge.PowerShellCompilationBuildSpec].Assembly.Location)) 'PowerForge.Compiler.dll'))
 $builder = [PowerForge.PowerShellCompilationArtifactBuilder]::new()
 $dependencyPlanner = [PowerForge.PowerShellCompilationDependencyPlanner]::new()
 

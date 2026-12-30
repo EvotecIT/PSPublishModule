@@ -92,9 +92,8 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
 
     [Theory]
     [InlineData("if ($true) { function Read-ConditionalRoot { 7 } }; Read-ConditionalRoot")]
-    [InlineData("function Read-BlockedRoot { exit 1 }; Read-BlockedRoot")]
     [InlineData("function Read-ProviderRoot { 1 }; ${function:Read-ProviderRoot} = { 2 }; Read-ProviderRoot")]
-    public void Explain_NativeRootTimingDoesNotWidenConditionalExitOrFunctionProviderOwners(string source)
+    public void Explain_NativeRootTimingDoesNotWidenConditionalOrFunctionProviderOwners(string source)
     {
         using var fixture = ArtifactFixture.Create(source);
         var input = new PowerShellCompilationInputResolver().Resolve(fixture.ScriptPath,

@@ -48,19 +48,32 @@ public sealed class GitHubRunnerHousekeepingWorkflowTests
         Assert.Contains("apply: ${{ github.event_name != 'workflow_dispatch' || inputs.apply == 'true' }}", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("fail-fast: false", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("name: github-runner-linux", workflowYaml, StringComparison.Ordinal);
-        Assert.Contains("name: github-runner-linux-01", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("name: github-runner-linux-02", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("name: github-runner-linux-03", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("name: github-runner-linux-04", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("name: github-runner-linux-05", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("\"runner-github-runner-linux\"", workflowYaml, StringComparison.Ordinal);
-        Assert.Contains("\"runner-github-runner-linux-01\"", workflowYaml, StringComparison.Ordinal);
+        // Registered to another repository, so a job for it from here stays queued for a day.
+        Assert.DoesNotContain("github-runner-linux-01", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("\"runner-github-runner-linux-02\"", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("\"runner-github-runner-linux-03\"", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("\"runner-github-runner-linux-04\"", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("\"runner-github-runner-linux-05\"", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("runner_labels_json: ${{ matrix.runner.labels }}", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("runner-housekeeping-${{ matrix.runner.name }}", workflowYaml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QueueLimitWorkflow_ShouldStopRunsWaitingOnAMissingRunner()
+    {
+        var workflowPath = Path.Combine(FindRepoRoot(), ".github", "workflows", "runner-housekeeping-queue-limit.yml");
+        var workflowYaml = File.ReadAllText(workflowPath);
+
+        Assert.Contains("runs-on: ubuntu-latest", workflowYaml, StringComparison.Ordinal);
+        Assert.Contains("actions: write", workflowYaml, StringComparison.Ordinal);
+        Assert.Contains("workflows/runner-housekeeping.yml/runs?status=$status", workflowYaml, StringComparison.Ordinal);
+        Assert.Contains("select(.status == \"in_progress\")", workflowYaml, StringComparison.Ordinal);
+        Assert.Contains("gh run cancel", workflowYaml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -80,8 +93,26 @@ public sealed class GitHubRunnerHousekeepingWorkflowTests
         Assert.Equal(0, runner.GetProperty("WorkspacesRetentionDays").GetInt32());
         Assert.True(runner.GetProperty("PruneDotNetSdks").GetBoolean());
         Assert.Equal(1, runner.GetProperty("DotNetSdkVersionsToKeepPerMajorMinor").GetInt32());
-        Assert.True(runner.GetProperty("CleanWindowsComponentStore").GetBoolean());
         Assert.False(runner.TryGetProperty("DotNetRootPath", out _));
+    }
+
+    [Fact]
+    public void WindowsCallerConfig_ShouldKeepSdksAndComponentStore()
+    {
+        var repoRoot = FindRepoRoot();
+        var workflowYaml = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "runner-housekeeping.yml"));
+        var windowsJob = workflowYaml.Substring(workflowYaml.IndexOf("cleanup-windows-runner:", StringComparison.Ordinal));
+        Assert.Contains("config_path: ./.powerforge/runner-housekeeping-windows.json", windowsJob, StringComparison.Ordinal);
+
+        using var document = System.Text.Json.JsonDocument.Parse(
+            File.ReadAllText(Path.Combine(repoRoot, ".powerforge", "runner-housekeeping-windows.json")));
+        var runner = document.RootElement.GetProperty("Runner");
+
+        Assert.True(runner.GetProperty("Enabled").GetBoolean());
+        Assert.Equal(20, runner.GetProperty("MinFreeGb").GetInt32());
+        Assert.True(runner.GetProperty("CleanWorkspaces").GetBoolean());
+        Assert.False(runner.GetProperty("PruneDotNetSdks").GetBoolean());
+        Assert.False(runner.GetProperty("CleanWindowsComponentStore").GetBoolean());
     }
 
     private static string FindRepoRoot()

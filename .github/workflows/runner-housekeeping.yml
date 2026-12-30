@@ -30,11 +30,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # List only runners registered for the organization. A runner that belongs to
+        # another repository never picks up a job from here.
         runner:
           - name: github-runner-linux
             labels: '["self-hosted","linux","runner-github-runner-linux"]'
-          - name: github-runner-linux-01
-            labels: '["self-hosted","linux","runner-github-runner-linux-01"]'
           - name: github-runner-linux-02
             labels: '["self-hosted","linux","runner-github-runner-linux-02"]'
           - name: github-runner-linux-03
@@ -76,7 +76,7 @@ jobs:
     name: ${{ matrix.runner.name }}
     uses: ./.github/workflows/powerforge-github-runner-housekeeping.yml
     with:
-      config_path: ./.powerforge/runner-housekeeping.json
+      config_path: ./.powerforge/runner-housekeeping-windows.json
       apply: ${{ github.event_name != 'workflow_dispatch' || inputs.apply == 'true' }}
       powerforge_ref: ${{ github.sha }}
       runner_labels_json: ${{ matrix.runner.labels }}

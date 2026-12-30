@@ -5,6 +5,7 @@ namespace PowerForge.Tests.DocsFidelity;
 public sealed class Fixture
 {
     public Fixture(string? name = null) { Field = name; }
+    public static string Split(char separator = '\0', char quote = '\'', string end = "\"\r\n\u001b\\") => $"{separator}{quote}{end}";
     public string? Create(string? text = null) => text;
     public Fixture? Open(Fixture? options = null) => options;
     public void Inspect(int? count, string?[]? names, Dictionary<string, List<Fixture?[]?>?>? values) { }

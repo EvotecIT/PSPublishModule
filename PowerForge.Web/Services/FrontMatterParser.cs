@@ -4,14 +4,13 @@ using System.IO;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
-using YamlDotNet.Serialization;
 
 namespace PowerForge.Web;
 
 /// <summary>Parses YAML-like front matter from markdown content.</summary>
 public static class FrontMatterParser
 {
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex H1Regex = new Regex(@"^#\s+(.+)$", RegexOptions.Multiline | RegexOptions.Compiled, RegexTimeout);
 
     /// <summary>Extracts front matter and body from markdown.</summary>
@@ -130,8 +129,7 @@ public static class FrontMatterParser
 
         try
         {
-            var deserializer = new DeserializerBuilder().Build();
-            var parsed = deserializer.Deserialize<object?>(yaml);
+            var parsed = WebYaml.ReadValue(yaml);
             if (parsed is null)
                 return true;
 

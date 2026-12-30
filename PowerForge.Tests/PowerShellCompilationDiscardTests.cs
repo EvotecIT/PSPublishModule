@@ -86,29 +86,39 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             diagnostic.FeatureId == PowerShellCompilationFeatureIds.Conversion);
     }
 
-    [Theory]
-    [InlineData("$([void] $Value); return $Value")]
-    [InlineData("@([void] $Value); return $Value")]
-    [InlineData("$(if ($true) { [void] $Value }; $Value); return $Value")]
-    [InlineData("@(if ($true) { [void] $Value }; $Value); return $Value")]
-    public void Analyze_PackageRejectsVoidConversionInsideExpressionContainers(string body)
+    [Fact]
+    public void Build_HybridModuleMatchesPowerShellForVoidConversionInsideExpressionContainers()
     {
-        using var fixture = ArtifactFixture.Create($"function Get-Value {{ param([int] $Value) {body} }}");
-        var document = PowerShellSourceParser.Parse(File.ReadAllText(fixture.ScriptPath), fixture.ScriptPath);
-        var conversion = Assert.Single(document.SyntaxRoot.FindAll(
-            static node => node is System.Management.Automation.Language.ConvertExpressionAst,
-            searchNestedScriptBlocks: true).Cast<System.Management.Automation.Language.ConvertExpressionAst>());
+        using var fixture = ArtifactFixture.Create("""
+            function Get-Subexpression { param([int] $Value) $([void] $Value); return $Value }
+            function Get-Array { param([int] $Value) @([void] $Value); return $Value }
+            function Get-AssignedArray { param([int] $Value) $Items = @([void] $Value); return $Items.Count }
+            function Get-ConditionalSubexpression { param([int] $Value) $(if ($true) { [void] $Value }; $Value); return $Value }
+            function Get-ConditionalArray { param([int] $Value) @(if ($true) { [void] $Value }; $Value); return $Value }
+            """, ".psm1");
+        var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
+            fixture.ScriptPath,
+            fixture.OutputPath,
+            "PowerForge.ContainedDiscard",
+            PowerShellCompilationArtifactKind.BinaryModule,
+            PowerShellCompilationMode.Hybrid,
+            allowUnreviewedDependencyResolution: true));
 
-        var unit = Assert.Single(Assert.Single(
-            new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
-                fixture.ScriptPath,
-                PowerShellCompilationMode.Package)).Files).Units);
+        Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
+        const string proof = "foreach ($name in 'Subexpression', 'Array', 'AssignedArray', 'ConditionalSubexpression', 'ConditionalArray') " +
+            "{ \"$name=$(@(& \"Get-$name\" 5) -join ',')\" }";
+        var original = RunProof(fixture.ScriptPath);
+        Assert.Equal(new[] { "Subexpression=5", "Array=5", "AssignedArray=0", "ConditionalSubexpression=5,5", "ConditionalArray=5,5" },
+            original.Split(Environment.NewLine));
+        Assert.Equal(original, RunProof(result.ArtifactPath!));
 
-        Assert.False(PowerShellCompilationConversionPolicy.CanLower(
-            conversion,
-            "net10.0",
-            PowerShellCompilationCapability.None));
-        Assert.False(unit.IsCompilable);
+        string RunProof(string path)
+        {
+            var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
+                $"Import-Module -Name '{path.Replace("'", "''", StringComparison.Ordinal)}' -Force; {proof}");
+            Assert.True(run.ExitCode == 0 && string.IsNullOrWhiteSpace(run.StandardError), run.StandardError);
+            return run.StandardOutput.Trim();
+        }
     }
 
     [Theory]

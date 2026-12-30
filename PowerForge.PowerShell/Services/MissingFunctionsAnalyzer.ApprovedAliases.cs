@@ -65,6 +65,19 @@ public sealed partial class MissingFunctionsAnalyzer
         AuthoredAliases consumerAliases, DonorData data)
     {
         NestedFunctionVisibilityAnalyzer? visibility = null;
+        // Even a conditional declaration can shadow a direct call at runtime.
+        // Rewriting the call unconditionally would bypass that local binding.
+        if (data.HasRenames)
+        {
+            foreach (FunctionDefinitionAst nested in body.FindAll(n => n is FunctionDefinitionAst, true))
+            {
+                var name = NestedFunctionVisibilityAnalyzer.NormalizeDeclaredFunctionName(nested.Name);
+                var conflict = PowerShellAdvancedFunctionPolicy.GetAliases(nested).Concat(new[] { name })
+                    .FirstOrDefault(candidate => data.Redirected(source?.Name, candidate));
+                if (conflict != null)
+                    return $"declares a nested function or alias that can shadow renamed helper '{conflict}'.";
+            }
+        }
         foreach (var command in body.FindAll(static node => node is CommandAst, searchNestedScriptBlocks: true).Cast<CommandAst>())
         {
             if (!PowerShellAliasDefinitionPolicy.IsAliasDefinitionCommand(command))
@@ -82,6 +95,8 @@ public sealed partial class MissingFunctionsAnalyzer
                 return "creates a local alias whose name or target cannot be resolved statically.";
             if (consumerAliases.SharedNames.Contains(alias))
                 return $"creates local alias '{alias}', which conflicts with a consumer alias shared with child scopes.";
+            if (data.Redirected(source?.Name, alias))
+                return $"creates local alias '{alias}', which would be hidden by a renamed private helper.";
 
             visibility ??= NestedFunctionVisibilityAnalyzer.Create(body);
             if (visibility.HasLocalAliasDeclaration(command, target))
@@ -150,6 +165,11 @@ public sealed partial class MissingFunctionsAnalyzer
             if (FindDonorContextIssue(body, source, consumerFunctions, consumer.DeclaredAliases, data, consumer.Root, data.Renamed(function)) is { } contextIssue)
             {
                 function.Error = $"Command '{function.Name}' from '{function.Source}' {contextIssue}";
+                continue;
+            }
+            if (data.HasRenames && data.UnsafeLookup(body, function, consumer.Root, functions) is { } lookup)
+            {
+                function.Error = $"Command '{function.Name}' from '{function.Source}' uses a command lookup that may depend on renamed helper '{lookup}'.";
                 continue;
             }
             if (FindUnpreservableAlias(body, source, resolveInvocation, consumerFunctions, consumer.DeclaredAliases, data) is { } aliasError)
@@ -230,12 +250,37 @@ public sealed partial class MissingFunctionsAnalyzer
         {
             Donor = donor;
             InvokedNames = new HashSet<string>(parsed.CommandNames, StringComparer.OrdinalIgnoreCase);
-            LocalFunctionCalls = parsed.LocalFunctionCalls;
+            LocalFunctionCalls = new HashSet<string>(parsed.LocalFunctionCalls, StringComparer.OrdinalIgnoreCase);
+            // Even an unused local declaration can shadow a generated call.
+            DeclaredNames = new HashSet<string>(parsed.DeclaredAliases.Names, StringComparer.OrdinalIgnoreCase);
+            var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var node in parsed.Root.FindAll(n => n is FunctionDefinitionAst or CommandAst, true))
+            {
+                if (node is FunctionDefinitionAst function)
+                {
+                    var declared = NestedFunctionVisibilityAnalyzer.NormalizeDeclaredFunctionName(function.Name);
+                    if (!DeclaredNames.Add(declared)) duplicates.Add(declared);
+                    DeclaredNames.UnionWith(PowerShellAdvancedFunctionPolicy.GetAliases(function));
+                }
+                else if (node is CommandAst command &&
+                    PowerShellAliasDefinitionPolicy.TryGetLiteralDefinition(command, out string alias, out _))
+                    DeclaredNames.Add(alias);
+            }
+            // Copied definitions are parsed together per donor. A recursive call
+            // or a call to a sibling in that batch follows its renamed definition.
+            if (donor is null || LocalFunctionCalls.Count == 0) return;
+            foreach (var name in parsed.FunctionNames.Where(LocalFunctionCalls.Contains))
+            {
+                if (duplicates.Contains(name)) continue;
+                LocalFunctionCalls.Remove(name);
+                InvokedNames.Add(name);
+            }
         }
 
         public ApprovedModuleSource? Donor { get; }
         public HashSet<string> InvokedNames { get; }
         public HashSet<string> LocalFunctionCalls { get; }
+        public HashSet<string> DeclaredNames { get; }
     }
 
     private MissingFunctionCommand CreateApprovedResolution(

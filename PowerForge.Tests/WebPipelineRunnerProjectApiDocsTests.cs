@@ -85,7 +85,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             var indexPath = Path.Combine(root, "_site", "projects", "alpha", "api", "index.html");
@@ -164,7 +164,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             var indexPath = Path.Combine(root, "_site", "projects", "alpha", "api", "index.html");
@@ -254,7 +254,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             var indexPath = Path.Combine(root, "_site", "projects", "beta", "api", "index.html");
@@ -289,8 +289,9 @@ public class WebPipelineRunnerProjectApiDocsTests
                 """);
             var dotNetRoot = Path.Combine(root, "data", "project-api", "multi", "dotnet");
             Directory.CreateDirectory(dotNetRoot);
-            File.Copy(typeof(PowerForgeFacade).Assembly.Location, Path.Combine(dotNetRoot, "PowerForge.dll"));
-            File.Copy(typeof(WebApiDocsGenerator).Assembly.Location, Path.Combine(dotNetRoot, "PowerForge.Web.dll"));
+            // The generator resolves dependencies only from the documented project, so the bundle carries its own.
+            foreach (var assembly in Directory.EnumerateFiles(AppContext.BaseDirectory, "*.dll"))
+                File.Copy(assembly, Path.Combine(dotNetRoot, Path.GetFileName(assembly)));
             File.WriteAllText(Path.Combine(dotNetRoot, "PowerForge.xml"),
                 """
                 <doc><assembly><name>PowerForge</name></assembly><members>
@@ -311,7 +312,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 {"steps":[{"task":"project-apidocs","catalog":"./data/projects/catalog.json","apiRoot":"./data/project-api","siteRoot":"./_site","template":"docs","format":"html","preferredMode":"dotnet"}]}
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.True(result.Success);
             var indexPath = Path.Combine(root, "_site", "projects", "multi", "api", "index.json");
             using var index = JsonDocument.Parse(File.ReadAllText(indexPath));
@@ -326,7 +327,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 """
                 {"steps":[{"task":"apidocs","type":"csharp","xmls":["./data/project-api/multi/dotnet/PowerForge.xml","./data/project-api/multi/dotnet/PowerForge.Web.xml"],"assemblies":["./data/project-api/multi/dotnet/RenamedCore.dll","./data/project-api/multi/dotnet/PowerForge.Web.dll"],"out":"./_site/array-api","template":"docs","format":"html"}]}
                 """);
-            var arraysOnlyResult = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var arraysOnlyResult = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.True(arraysOnlyResult.Success);
             using var arraysOnlyIndex = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "_site", "array-api", "index.json")));
             Assert.Contains(arraysOnlyIndex.RootElement.GetProperty("types").EnumerateArray(),
@@ -385,7 +386,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
             Assert.False(result.Success);
             Assert.Single(result.Steps);
             Assert.False(result.Steps[0].Success);
@@ -444,7 +445,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             Assert.False(Directory.Exists(staleOutputPath));
@@ -524,7 +525,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             var indexPath = Path.Combine(root, "_site", "projects", "epsilon", "api", "index.html");
@@ -603,7 +604,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             var indexPath = Path.Combine(root, "_site", "projects", "zeta", "api", "index.html");
@@ -678,7 +679,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             var html = File.ReadAllText(Path.Combine(root, "_site", "projects", "zeta", "api", "index.html"));
@@ -791,7 +792,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             var html = File.ReadAllText(Path.Combine(root, "_site-pl", "projects", "alpha", "api", "index.html"));
@@ -917,7 +918,7 @@ public class WebPipelineRunnerProjectApiDocsTests
                 }
                 """);
 
-            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null);
+            var result = WebPipelineRunner.RunPipeline(pipelinePath, logger: null, mode: "dev");
 
             Assert.True(result.Success);
             var html = File.ReadAllText(Path.Combine(root, "_site-fr", "projects", "alpha", "api", "index.html"));

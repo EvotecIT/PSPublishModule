@@ -6,7 +6,11 @@
     <RepositoryUrl>https://github.com/EvotecIT/PSPublishModule</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
+  </PropertyGroup>
 
+  <!-- A solution filter leaves the project this fixture references out; without this it would build as Debug. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'PowerShellCompilationForgedCancellationReferenceProviderFixture'">
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
 
 </Project>

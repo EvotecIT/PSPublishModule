@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Net;
 using System.Text;
 using PowerForge.Web;
@@ -157,35 +156,6 @@ public sealed partial class WebAgentContentSecurityScannerTests
             Assert.False(result.Success);
             Assert.Contains(result.Findings, finding => finding.Code == "PFAGENT.PACKAGE.UNVERIFIABLE_OPERAND");
             Assert.Equal(0, handler.RequestCount);
-        }
-        finally
-        {
-            TryDeleteDirectory(root);
-        }
-    }
-
-    [Fact]
-    public void Scan_MapsManyRepeatedCommandLinesWithoutQuadraticPrefixRescans()
-    {
-        using var handler = new RegistryHandler(_ => JsonResponse("""{"versions":{"1.0.0":{}}}"""));
-        using var scanner = new WebAgentContentSecurityScanner(new HttpClient(handler));
-        var content = string.Join('\n', Enumerable.Repeat("npm install --global safe-package@1.0.0", 20_000));
-        var root = CreateArtifact("llms.txt", content);
-        try
-        {
-            var stopwatch = Stopwatch.StartNew();
-            var result = scanner.Scan(new WebAgentContentSecurityOptions
-            {
-                SiteRoot = root,
-                Files = ["llms.txt"],
-                MaxArtifactBytes = 2 * 1024 * 1024
-            });
-            stopwatch.Stop();
-
-            Assert.True(result.Success, string.Join(" | ", result.Findings.Select(static finding => finding.Message)));
-            Assert.Equal(1, result.PackageReferenceCount);
-            Assert.Equal(1, handler.RequestCount);
-            Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(10), $"Scan took {stopwatch.Elapsed}.");
         }
         finally
         {

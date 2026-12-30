@@ -445,6 +445,9 @@ public sealed class DotNetPublishStateTransferResult
 
     /// <summary>Policy used when restore encounters copy failures.</summary>
     public DotNetPublishPolicyMode OnRestoreFailure { get; set; } = DotNetPublishPolicyMode.Warn;
+
+    /// <summary>Holds separate copies of sources whose storage paths overlap, until publishing succeeds.</summary>
+    internal string RollbackDirectory { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -466,6 +469,9 @@ public sealed class DotNetPublishStateTransferEntry
 
     /// <summary>Number of files restored for this rule.</summary>
     public int RestoredFiles { get; set; }
+
+    /// <summary>Copy that holds only this rule's source, used to undo a failed publish.</summary>
+    internal string RollbackPath { get; set; } = string.Empty;
 }
 
 /// <summary>

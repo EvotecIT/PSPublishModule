@@ -24,7 +24,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 outputRoot,
                 "linux-x64",
                 archivePath,
-                ["evx"]);
+                new DotNetPublishTargetPlan { ExecutableIdentities = ["evx"] });
 
             using var archive = ZipFile.OpenRead(archivePath);
             Assert.Equal(unchecked((int)0x81ED0000u), archive.GetEntry("evx")!.ExternalAttributes);
@@ -62,7 +62,7 @@ public sealed partial class PowerForgeReleaseServiceTests
                 outputRoot,
                 "win-x64",
                 archivePath,
-                ["EventViewerX.Cli"]);
+                new DotNetPublishTargetPlan { ExecutableIdentities = ["EventViewerX.Cli"] });
 
             using var after = ZipFile.OpenRead(archivePath);
             Assert.Equal(expectedAttributes, after.GetEntry("EventViewerX.Cli.exe")!.ExternalAttributes);
@@ -71,20 +71,6 @@ public sealed partial class PowerForgeReleaseServiceTests
         {
             TryDelete(root);
         }
-    }
-
-    [Fact]
-    public void DotNetPublishArchive_RenamedExecutableIdentityIsRetained()
-    {
-        var target = new DotNetPublishTargetPlan
-        {
-            ExecutableIdentities = new[] { "OriginalName" },
-            Publish = new DotNetPublishPublishOptions { RenameTo = "renamed-tool" }
-        };
-
-        Assert.Equal(
-            new[] { "OriginalName", "renamed-tool" },
-            DotNetPublishPipelineRunner.EnumerateEffectiveExecutableIdentities(target));
     }
 
     [Fact]

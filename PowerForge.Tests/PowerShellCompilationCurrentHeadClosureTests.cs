@@ -19,7 +19,7 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
     [InlineData("Get-Variable -Name x -ValueOnly")]
     [InlineData("gv -Name x -ValueOnly")]
     [InlineData("Get-Content Variable:x")]
-    public void Build_HybridBinaryModuleRoutesLiteralVariableLookupToFallback(string lookup)
+    public void Build_HybridBinaryModuleReadsLocalThroughLiteralVariableLookup(string lookup)
     {
         using var fixture = ArtifactFixture.Create(
             $"function Get-LiteralLocal {{ [int] $x = 1; [int] $y = {lookup}; return $y }}; " +
@@ -33,8 +33,9 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
-        Assert.Equal(0, result.Manifest!.CompiledMethods);
-        Assert.Equal(1, result.Manifest.RuntimeFallbackUnits);
+        var unit = Assert.Single(result.Manifest!.UnitDispositionLedger!.Entries, static unit => unit.Name == "Get-LiteralLocal");
+        Assert.True(unit.UsesNativeFunctionBinding);
+        Assert.False(unit.RetainedHostedSource);
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run("pwsh", "-NoProfile", "-NonInteractive", "-Command",
             $"Import-Module -Name '{escapedPath}' -Force; Get-LiteralLocal");
@@ -221,7 +222,7 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
     {
         using var fixture = ArtifactFixture.Create(
             "$root = Split-Path -Parent $PSCommandPath; " +
-            "\"$($root -eq $PSScriptRoot)|$(Get-Content -LiteralPath (Join-Path $root 'data.json'))\"");
+            "$root -eq $PSScriptRoot; Get-Content -LiteralPath (Join-Path $root 'data.json')");
         File.WriteAllText(Path.Combine(fixture.RootPath, "data.json"), "resource-proof");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
@@ -236,7 +237,7 @@ public sealed partial class PowerShellCompilationCurrentReviewRegressionTests
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         var run = Run(result.ArtifactPath!);
-        Assert.Equal((0, "True|resource-proof", string.Empty),
+        Assert.Equal((0, "True" + Environment.NewLine + "resource-proof", string.Empty),
             (run.ExitCode, run.StandardOutput.Trim(), run.StandardError.Trim()));
     }
 

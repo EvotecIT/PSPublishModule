@@ -7,18 +7,12 @@ public sealed class GitHubWebsiteRunWorkflowTests
     {
         var path = Path.Combine(FindRepoRoot(), ".github", "workflows", "powerforge-website-run.yml");
         var yaml = File.ReadAllText(path);
-        var document = new YamlDotNet.RepresentationModel.YamlStream();
-        document.Load(new StringReader(yaml));
-        var root = (YamlDotNet.RepresentationModel.YamlMappingNode)document.Documents[0].RootNode;
-        var jobs = (YamlDotNet.RepresentationModel.YamlMappingNode)root.Children["jobs"];
-        var job = (YamlDotNet.RepresentationModel.YamlMappingNode)jobs.Children["website-run"];
-        var steps = (YamlDotNet.RepresentationModel.YamlSequenceNode)job.Children["steps"];
-        var checkout = steps.Children.OfType<YamlDotNet.RepresentationModel.YamlMappingNode>()
-            .Single(step => step.Children.TryGetValue("id", out var id) && id.ToString() == "shared_runner");
-        var inputs = (YamlDotNet.RepresentationModel.YamlMappingNode)checkout.Children["with"];
+        var job = WorkflowYaml.Read(yaml)["jobs"].AsMapping()["website-run"];
+        var checkout = WorkflowYaml.Steps(job).Single(step => WorkflowYaml.TextOf(step, "id") == "shared_runner");
+        var inputs = checkout["with"].AsMapping();
 
-        Assert.Equal("${{ steps.workflow_source.outputs.repository }}", inputs.Children["repository"].ToString());
-        Assert.Equal("${{ steps.workflow_source.outputs.ref }}", inputs.Children["ref"].ToString());
+        Assert.Equal("${{ steps.workflow_source.outputs.repository }}", inputs["repository"].AsString());
+        Assert.Equal("${{ steps.workflow_source.outputs.ref }}", inputs["ref"].AsString());
         Assert.Contains("'--powerforge-repository', '${{ inputs.powerforge_repository }}'", yaml, StringComparison.Ordinal);
         Assert.Contains("'--powerforge-ref', '${{ startsWith(inputs.powerforge_ref, 'actions-') && steps.shared_runner.outputs.commit || inputs.powerforge_ref }}'", yaml, StringComparison.Ordinal);
         Assert.DoesNotContain("'--powerforge-ref', '${{ steps.shared_runner.outputs.commit }}'", yaml, StringComparison.Ordinal);
@@ -47,7 +41,7 @@ public sealed class GitHubWebsiteRunWorkflowTests
 
         var workflowYaml = File.ReadAllText(workflowPath);
 
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(workflowYaml));
+        Assert.NotNull(WorkflowYaml.Read(workflowYaml));
         Assert.Contains("website-ci-untrusted:", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("if: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("authenticate_public_github_data:", workflowYaml, StringComparison.Ordinal);
@@ -65,15 +59,9 @@ public sealed class GitHubWebsiteRunWorkflowTests
         Assert.DoesNotContain(": write", untrustedJob, StringComparison.Ordinal);
         Assert.Contains("inputs.authenticate_public_github_data && github.event.repository.private == false && github.event.repository.visibility == 'public' && 'public-github' || 'none'", untrustedJob, StringComparison.Ordinal);
 
-        var document = new YamlDotNet.RepresentationModel.YamlStream();
-        document.Load(new StringReader(workflowYaml));
-        var root = (YamlDotNet.RepresentationModel.YamlMappingNode)document.Documents[0].RootNode;
-        var triggers = (YamlDotNet.RepresentationModel.YamlMappingNode)root.Children["on"];
-        var call = (YamlDotNet.RepresentationModel.YamlMappingNode)triggers.Children["workflow_call"];
-        var inputs = (YamlDotNet.RepresentationModel.YamlMappingNode)call.Children["inputs"];
-        var authentication = (YamlDotNet.RepresentationModel.YamlMappingNode)inputs.Children["authenticate_public_github_data"];
-        Assert.Equal("false", ((YamlDotNet.RepresentationModel.YamlScalarNode)authentication.Children["default"]).Value);
-        Assert.Equal("boolean", ((YamlDotNet.RepresentationModel.YamlScalarNode)authentication.Children["type"]).Value);
+        var authentication = WorkflowYaml.Read(workflowYaml).Select("on.workflow_call.inputs.authenticate_public_github_data")!.AsMapping();
+        Assert.Equal("false", authentication["default"].AsString());
+        Assert.Equal("boolean", authentication["type"].AsString());
     }
 
     [Fact]
@@ -112,7 +100,7 @@ public sealed class GitHubWebsiteRunWorkflowTests
 
         var workflowYaml = File.ReadAllText(workflowPath);
 
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(workflowYaml));
+        Assert.NotNull(WorkflowYaml.Read(workflowYaml));
         Assert.Contains("credential_mode:", workflowYaml, StringComparison.Ordinal);
         Assert.Contains("persist-credentials: ${{ inputs.credential_mode == 'standard' }}", workflowYaml, StringComparison.Ordinal);
         Assert.Equal(
@@ -228,7 +216,7 @@ public sealed class GitHubWebsiteRunWorkflowTests
         var workflowPath = Path.Combine(repoRoot, ".github", "workflows", "powerforge-website-deploy.yml");
         var workflowYaml = File.ReadAllText(workflowPath);
 
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(workflowYaml));
+        Assert.NotNull(WorkflowYaml.Read(workflowYaml));
 
         string pagesDeployJob = workflowYaml[
             workflowYaml.IndexOf("  deploy:", StringComparison.Ordinal)..
@@ -320,7 +308,7 @@ public sealed class GitHubWebsiteRunWorkflowTests
         Assert.Contains("inputs.website_root == '.' && '_site/_reports/**'", workflowYaml, StringComparison.Ordinal);
         Assert.DoesNotContain("./${{ inputs.website_root }}/_reports/**", workflowYaml, StringComparison.Ordinal);
         Assert.DoesNotContain("./${{ inputs.website_root }}/_site/_reports/**", workflowYaml, StringComparison.Ordinal);
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(workflowYaml));
+        Assert.NotNull(WorkflowYaml.Read(workflowYaml));
     }
 
     [Fact]
@@ -330,8 +318,8 @@ public sealed class GitHubWebsiteRunWorkflowTests
         var runWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "powerforge-website-run.yml"));
         var deployWorkflow = File.ReadAllText(Path.Combine(repoRoot, ".github", "workflows", "powerforge-website-deploy.yml"));
 
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(runWorkflow));
-        Assert.NotNull(new YamlDotNet.Serialization.DeserializerBuilder().Build().Deserialize<object>(deployWorkflow));
+        Assert.NotNull(WorkflowYaml.Read(runWorkflow));
+        Assert.NotNull(WorkflowYaml.Read(deployWorkflow));
         Assert.Contains("generate_deployment_manifest: ${{ inputs.post_deploy_pipeline_config != '' }}", deployWorkflow, StringComparison.Ordinal);
         Assert.Contains("needs: [build, deploy, cloudflare-site-policy, deploy-linux]", deployWorkflow, StringComparison.Ordinal);
         Assert.Contains("source_ref: ${{ needs.build.outputs.source_sha }}", deployWorkflow, StringComparison.Ordinal);
@@ -356,25 +344,16 @@ public sealed class GitHubWebsiteRunWorkflowTests
     [InlineData("powerforge-website-maintenance.yml")]
     public void WebsiteWorkflows_ForwardAutomaticSocialCardSetup(string fileName)
     {
-        var yaml = new YamlDotNet.RepresentationModel.YamlStream();
-        using var reader = File.OpenText(Path.Combine(FindRepoRoot(), ".github", "workflows", fileName));
-        yaml.Load(reader);
-        var root = (YamlDotNet.RepresentationModel.YamlMappingNode)yaml.Documents[0].RootNode;
-        var on = (YamlDotNet.RepresentationModel.YamlMappingNode)root.Children["on"];
-        var call = (YamlDotNet.RepresentationModel.YamlMappingNode)on.Children["workflow_call"];
-        var inputs = (YamlDotNet.RepresentationModel.YamlMappingNode)call.Children["inputs"];
-        var social = (YamlDotNet.RepresentationModel.YamlMappingNode)inputs.Children["social-cards"];
-        Assert.Equal("auto", social.Children["default"].ToString());
-        Assert.Equal("string", social.Children["type"].ToString());
-        var jobs = (YamlDotNet.RepresentationModel.YamlMappingNode)root.Children["jobs"];
-        var runners = jobs.Children.Values.Cast<YamlDotNet.RepresentationModel.YamlMappingNode>()
-            .Where(job => job.Children.TryGetValue("uses", out var uses) &&
-                uses.ToString() == "./.github/workflows/powerforge-website-run.yml").ToArray();
+        var root = WorkflowYaml.Read(File.ReadAllText(Path.Combine(FindRepoRoot(), ".github", "workflows", fileName)));
+        var social = root.Select("on.workflow_call.inputs.social-cards")!.AsMapping();
+        Assert.Equal("auto", social["default"].AsString());
+        Assert.Equal("string", social["type"].AsString());
+        var runners = root["jobs"].AsMapping().Select(job => job.Value.AsMapping())
+            .Where(job => WorkflowYaml.TextOf(job, "uses") == "./.github/workflows/powerforge-website-run.yml").ToArray();
         Assert.NotEmpty(runners);
         foreach (var runner in runners)
         {
-            var with = (YamlDotNet.RepresentationModel.YamlMappingNode)runner.Children["with"];
-            Assert.Equal("${{ inputs.social-cards }}", with.Children["social-cards"].ToString());
+            Assert.Equal("${{ inputs.social-cards }}", runner["with"].AsMapping()["social-cards"].AsString());
         }
     }
 

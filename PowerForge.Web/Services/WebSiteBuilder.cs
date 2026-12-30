@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -19,7 +20,7 @@ public static partial class WebSiteBuilder
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
-    private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan RegexTimeout = WebRegex.BuildTimeout;
     private static readonly Regex StripTagsRegex = new("<.*?>", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
     private static readonly Regex SnippetParagraphRegex = new("<p\\b[^>]*>(?<text>[\\s\\S]*?)</p>", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
     private static readonly Regex HrefRegex = new("href\\s*=\\s*\"([^\"]+)\"", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
@@ -30,7 +31,7 @@ public static partial class WebSiteBuilder
     private static readonly AsyncLocal<BuildRenderCache?> BuildRenderCacheScope = new();
     private static readonly AsyncLocal<string?> BuildRootPathScope = new();
     private static readonly AsyncLocal<Action<string>?> BuildProgressSink = new();
-    private static readonly AsyncLocal<Dictionary<string, IReadOnlyDictionary<string, object?>>?> BuildProjectDataCacheScope = new();
+    private static readonly AsyncLocal<ConcurrentDictionary<string, IReadOnlyDictionary<string, object?>>?> BuildProjectDataCacheScope = new();
     /// <summary>Builds the site output.</summary>
     /// <param name="spec">Site configuration.</param>
     /// <param name="plan">Resolved site plan.</param>
@@ -67,9 +68,11 @@ public static partial class WebSiteBuilder
         var specPath = Path.Combine(metaDir, "site-spec.json");
         var redirectsPath = Path.Combine(metaDir, "redirects.json");
 
-        var updated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var updated = new HashSet<string>(StringComparer.FromComparison(FileSystemPathComparison));
+        using var pendingUpdates = new WebPendingUpdateLog(metaDir);
         var normalizedOut = NormalizeRootPathForSink(outDir);
         var buildStopwatch = Stopwatch.StartNew();
+        var progressLock = new object();
         void ReportProgress(string message)
         {
             if (progress is null || string.IsNullOrWhiteSpace(message))
@@ -77,7 +80,9 @@ public static partial class WebSiteBuilder
 
             try
             {
-                progress($"[{buildStopwatch.Elapsed:mm\\:ss}] {message}");
+                // Pages render in parallel; hosts receive one message at a time.
+                lock (progressLock)
+                    progress($"[{buildStopwatch.Elapsed:mm\\:ss}] {message}");
             }
             catch
             {
@@ -89,8 +94,12 @@ public static partial class WebSiteBuilder
             if (string.IsNullOrWhiteSpace(path)) return;
             var full = Path.GetFullPath(path);
             if (!PathContainment.IsWithin(normalizedOut, full, comparison: FileSystemPathComparison)) return;
-            var relative = Path.GetRelativePath(outDir, full).Replace('\\', '/');
-            updated.Add(relative);
+            var relative = Path.GetRelativePath(outDir, full).Replace(Path.DirectorySeparatorChar, '/');
+            lock (updated)
+            {
+                if (updated.Add(relative))
+                    pendingUpdates.Add(relative);
+            }
         }
 
         var prevSink = UpdatedSink.Value;
@@ -109,7 +118,7 @@ public static partial class WebSiteBuilder
         BuildRenderCacheScope.Value = CreateBuildRenderCache(spec, plan.RootPath);
         BuildRootPathScope.Value = plan.RootPath;
         BuildProgressSink.Value = ReportProgress;
-        BuildProjectDataCacheScope.Value = new Dictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.OrdinalIgnoreCase);
+        BuildProjectDataCacheScope.Value = new ConcurrentDictionary<string, IReadOnlyDictionary<string, object?>>(StringComparer.OrdinalIgnoreCase);
         try
         {
             ReportProgress($"build start (output={outDir})");
@@ -139,6 +148,7 @@ public static partial class WebSiteBuilder
                 .Where(p => p.Content is not null && !string.IsNullOrWhiteSpace(p.Slug))
                 .ToDictionary(p => p.Slug, p => p.Content!, StringComparer.OrdinalIgnoreCase);
             var cacheRoot = ResolveCacheRoot(spec, plan.RootPath);
+            BuildRenderCacheScope.Value!.CacheRoot = cacheRoot;
             ReportProgress("building content items");
             var allItems = BuildContentItems(spec, plan, redirects, data, projectMap, projectContentMap, cacheRoot);
             ReportProgress($"content items: {allItems.Count}");
@@ -154,18 +164,6 @@ public static partial class WebSiteBuilder
             AddLegacyAmpRedirects(spec, redirects, renderItems);
             ResolveXrefs(spec, plan.RootPath, metaDir, renderItems);
             var menuSpecs = BuildMenuSpecs(spec, renderItems, plan.RootPath);
-            var totalRenderItems = renderItems.Count;
-            var renderInterval = totalRenderItems switch
-            {
-                >= 5000 => 250,
-                >= 2000 => 50,
-                >= 1000 => 50,
-                >= 500 => 25,
-                >= 100 => 10,
-                _ => 2
-            };
-            var rendered = 0;
-            var lastProgressReportAt = buildStopwatch.Elapsed;
             ReportProgress("copying theme assets");
             CopyThemeAssets(spec, plan.RootPath, outDir);
             ReportProgress("copying static assets");
@@ -173,41 +171,7 @@ public static partial class WebSiteBuilder
             EnsureMediaViewerAssets(spec, outDir);
             EnsureBenchmarkComponentAssets(spec, outDir);
             ReportProgress("rendering content");
-            foreach (var item in renderItems)
-            {
-                var currentIndex = rendered + 1;
-                var currentRoute = string.IsNullOrWhiteSpace(item.OutputPath) ? "/" : item.OutputPath;
-                if (currentIndex <= 3 || currentIndex == totalRenderItems || (currentIndex % renderInterval == 0))
-                {
-                    ReportProgress($"render start: {currentIndex}/{totalRenderItems} route={currentRoute}");
-                }
-
-                var itemStopwatch = Stopwatch.StartNew();
-                using var itemHeartbeat = progress is null
-                    ? null
-                    : new Timer(_ =>
-                    {
-                        ReportProgress(
-                            $"render working: {currentIndex}/{totalRenderItems} route={currentRoute} elapsed={itemStopwatch.Elapsed:mm\\:ss}");
-                    }, null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
-
-                WriteContentItem(outDir, spec, plan.RootPath, item, allItems, data, projectMap, menuSpecs);
-                itemHeartbeat?.Dispose();
-                rendered++;
-                var itemElapsed = itemStopwatch.Elapsed;
-                if (itemElapsed >= TimeSpan.FromSeconds(3))
-                    ReportProgress(
-                        $"render slow-item: {currentIndex}/{totalRenderItems} route={currentRoute} took {itemElapsed.TotalSeconds:F1}s");
-                var nowElapsed = buildStopwatch.Elapsed;
-                var shouldReportByIndex = rendered <= 3 || rendered == totalRenderItems || (rendered % renderInterval == 0);
-                var shouldReportByTime = nowElapsed - lastProgressReportAt >= TimeSpan.FromSeconds(5);
-                if (shouldReportByIndex || shouldReportByTime)
-                {
-                    var percent = totalRenderItems <= 0 ? 100 : (int)Math.Round((double)rendered * 100 / totalRenderItems);
-                    ReportProgress($"render progress: {rendered}/{totalRenderItems} ({percent}%)");
-                    lastProgressReportAt = nowElapsed;
-                }
-            }
+            RenderContentItems(outDir, spec, plan.RootPath, renderItems, allItems, data, projectMap, menuSpecs, progress is null ? null : ReportProgress);
 
             WriteTemplateExports(outDir, spec, plan.RootPath, renderItems, data, projectMap, menuSpecs);
             ReportProgress("writing navigation/search/diagnostic outputs");
@@ -228,7 +192,14 @@ public static partial class WebSiteBuilder
             WriteRedirectOutputs(outDir, redirects);
             EnsureNoJekyllFile(outDir);
             WriteContentMarkdownArtifacts(outDir, spec, renderItems);
+            foreach (var file in pendingUpdates.Unreported)
+            {
+                var path = Path.Combine(outDir, file);
+                if (File.Exists(path))
+                    MarkUpdated(path);
+            }
             ReportProgress($"build complete: updated files {updated.Count}");
+            pendingUpdates.Complete();
 
             return new WebBuildResult
             {
@@ -559,8 +530,9 @@ public static partial class WebSiteBuilder
             // If comparison fails, fall back to writing to keep the build correct.
         }
 
-        File.WriteAllText(path, content, Utf8NoBom);
+        // Reported before writing, so that a build stopped in between still knows about the file.
         UpdatedSink.Value?.Invoke(path);
+        File.WriteAllText(path, content, Utf8NoBom);
         return true;
     }
 
@@ -599,6 +571,7 @@ public static partial class WebSiteBuilder
         if (!string.IsNullOrWhiteSpace(destDir))
             Directory.CreateDirectory(destDir);
 
+        UpdatedSink.Value?.Invoke(destPath);
         File.Copy(sourcePath, destPath, overwrite: true);
         try
         {
@@ -610,7 +583,6 @@ public static partial class WebSiteBuilder
             // best-effort
         }
 
-        UpdatedSink.Value?.Invoke(destPath);
         return true;
     }
 

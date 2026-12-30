@@ -193,7 +193,7 @@ internal sealed partial class PowerForgeReleaseService
         PowerForgeReleaseResult result,
         string? resolvedVersion)
     {
-        if (spec.Tools is null || !(request.PublishToolGitHub ?? spec.Tools.GitHub.Publish))
+        if (spec.Tools is null || UsesStandaloneToolDraft(spec, request) || !(request.PublishToolGitHub ?? spec.Tools.GitHub.Publish))
             return true;
 
         if (!ValidateReleaseValidationIntegrityBeforePublication(

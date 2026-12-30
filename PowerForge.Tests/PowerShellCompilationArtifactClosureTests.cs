@@ -459,7 +459,10 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             fixture.RootPath,
             "Foo",
             PowerShellCompilationArtifactKind.BinaryModule,
-            PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
+            PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true)
+        {
+            RuntimeSourcePaths = new[] { fixture.ScriptPath, protectedDependency }
+        });
 
         Assert.False(result.Succeeded);
         Assert.Contains("contains the input source", result.Error, StringComparison.OrdinalIgnoreCase);
@@ -591,7 +594,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.False(result.Succeeded);
-        Assert.Contains("portable hybrid staging", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("portable staging", result.Error, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.OutputPath));
     }
 
@@ -678,7 +681,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     }
 
     [Theory]
-    [InlineData("net10.0", false)]
+    [InlineData("net472", false)]
     [InlineData("net10.0", true)]
     public void Build_GuidVersion7MethodFollowsRequestedTargetSurface(string targetFramework, bool succeeds)
     {

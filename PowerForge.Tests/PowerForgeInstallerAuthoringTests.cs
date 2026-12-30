@@ -1698,6 +1698,78 @@ public sealed class PowerForgeInstallerAuthoringTests
     }
 
     [Fact]
+    public void EmitSource_AddsConditionsOnlyToOptionalComponents()
+    {
+        var definition = CreateMonitoringInstaller();
+        definition.Components.Add(new PowerForgeInstallerRegistryValueComponent
+        {
+            Id = "AutoStart",
+            DirectoryRefId = definition.InstallDirectoryId,
+            Key = @"Software\Microsoft\Windows\CurrentVersion\Run",
+            Name = "Monitoring",
+            Value = "[INSTALLFOLDER]Monitoring.exe",
+            Condition = " AUTOSTART = 1 "
+        });
+        definition.Components.Add(new PowerForgeInstallerShortcutComponent
+        {
+            Id = "OptionalShortcut",
+            ShortcutId = "OptionalShortcutLink",
+            Name = "Monitoring",
+            Target = "[INSTALLFOLDER]Monitoring.exe",
+            RegistryKey = @"Software\Evotec\Monitoring",
+            Condition = "SHORTCUT = 1"
+        });
+
+        var components = XDocument.Parse(new PowerForgeWixInstallerSourceEmitter().EmitSource(definition))
+            .Descendants(Wix + "Component")
+            .Where(component => component.Attribute("Condition") is not null)
+            .ToDictionary(component => (string)component.Attribute("Id")!, component => (string)component.Attribute("Condition")!);
+
+        Assert.Equal(2, components.Count);
+        Assert.Equal("AUTOSTART = 1", components["AutoStart"]);
+        Assert.Equal("SHORTCUT = 1", components["OptionalShortcut"]);
+    }
+
+    [Fact]
+    public void EmitSource_PlacesShortcutDirectlyInShellFolder()
+    {
+        var definition = CreateMonitoringInstaller();
+        definition.Components.Add(new PowerForgeInstallerShortcutComponent
+        {
+            Id = "StartMenuShortcut",
+            DirectoryRefId = "ProgramMenuFolder",
+            ShortcutId = "StartMenuShortcutLink",
+            Name = "Monitoring",
+            Target = "[INSTALLFOLDER]Monitoring.exe",
+            RegistryKey = @"Software\Evotec\Monitoring"
+        });
+
+        var component = XDocument.Parse(new PowerForgeWixInstallerSourceEmitter().EmitSource(definition))
+            .Descendants(Wix + "Component")
+            .Single(element => (string?)element.Attribute("Id") == "StartMenuShortcut");
+
+        Assert.Equal("StandardDirectory", component.Parent!.Name.LocalName);
+        Assert.Empty(component.Elements(Wix + "RemoveFolder"));
+    }
+
+    [Fact]
+    public void EmitSource_ModelsProductIcon()
+    {
+        var definition = CreateMonitoringInstaller();
+        definition.Product.IconPath = @"C:\Source\app.ico";
+
+        var doc = XDocument.Parse(new PowerForgeWixInstallerSourceEmitter().EmitSource(definition));
+
+        var icon = Assert.Single(doc.Descendants(Wix + "Icon"));
+        Assert.Equal(@"C:\Source\app.ico", (string?)icon.Attribute("SourceFile"));
+        var property = Assert.Single(doc.Descendants(Wix + "Property"), e => (string?)e.Attribute("Id") == "ARPPRODUCTICON");
+        Assert.Equal((string?)icon.Attribute("Id"), (string?)property.Attribute("Value"));
+
+        definition.Product.IconPath = "app.png";
+        Assert.Throws<InvalidOperationException>(() => new PowerForgeWixInstallerSourceEmitter().EmitSource(definition));
+    }
+
+    [Fact]
     public void EmitSource_ThrowsWhenShortcutHasNoTarget()
     {
         var definition = new PowerForgeInstallerDefinition

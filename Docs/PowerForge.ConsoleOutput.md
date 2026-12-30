@@ -92,9 +92,6 @@ These write to `Console` on purpose. Keep new ones to these kinds:
   the same output afterwards. Streaming it needs both sides changed together.
 - PSScriptAnalyzer validation runs as one call: it has a heartbeat but no per-file progress.
 - The missing-function analysis says which modules it will import, not each one as it imports it.
-- ConsoleMonster.Markdown keeps its guard for indented front matter until an OfficeIMO.Markdown release with the
-  parser fix is published. Moving to ConsoleMonster 2.4.2 also moves OfficeIMO.Markdown to 3.6, which has to be
-  checked with HtmlForgeX.Markdown, so it is a separate update.
 - Several cmdlets set `[Console]::OutputEncoding` to UTF-8 and leave it set. ConsoleMonster caches what it detects
   about the console once per process, so restoring the encoding after each cmdlet needs a separate change and live
   testing.

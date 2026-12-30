@@ -227,7 +227,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
             ["targetContractSha256"] = currentTest["targetContractSha256"]!.GetValue<string>(),
             ["artifactSetSha256"] = currentTest["artifactSetSha256"]!.GetValue<string>(),
             ["testEvidenceSha256"] = currentTest["evidenceSha256"]!.GetValue<string>(),
-            ["referenceHostVersions"] = new JsonArray(framework == "net472" ? "5.1.26100.9818" : "7.6.6"),
+            ["referenceHostVersions"] = new JsonArray(framework == "net472" ? "5.1.26100.9818" : "7.6.11"),
             ["matchedCases"] = 1
         };
         File.WriteAllText(profilePath, profile.ToJsonString());

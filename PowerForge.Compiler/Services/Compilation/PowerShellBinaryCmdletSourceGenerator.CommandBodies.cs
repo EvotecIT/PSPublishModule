@@ -71,7 +71,7 @@ internal static partial class PowerShellBinaryCmdletSourceGenerator
                 builder.AppendLine($"    [global::PowerForge.Generated.Runtime.PowerShellStringParameterAttribute({(cmdlet.Method.IsAdvancedFunction ? "true" : "false")}{locals})]");
             }
             if (RequiresInvariantParameterConversion(parameter))
-                builder.AppendLine($"    [{InvariantParameterAttributeName}(typeof({propertyType}))]");
+                builder.AppendLine($"    [{InvariantParameterAttributeName}(typeof({propertyType}), {(cmdlet.Method.IsAdvancedFunction ? "true" : "false")})]");
             if (parameter.AllowNull)
                 builder.AppendLine("    [AllowNull]");
             if (parameter.AllowEmptyString)

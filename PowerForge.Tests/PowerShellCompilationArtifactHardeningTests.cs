@@ -373,7 +373,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     }
 
     [Fact]
-    public void Build_HybridModuleRoutesDuplicateConditionalFunctionNameToFallback()
+    public void Build_HybridModuleKeepsLastDefinitionOfConditionallyDuplicatedFunction()
     {
         using var fixture = ArtifactFixture.Create(
             "if ($true) { function Get-Value { return 1 } }; function Get-Value { return 2 }; function Get-TypedValue { return 3 }; Export-ModuleMember -Function @('Get-Value', 'Get-TypedValue')",
@@ -382,14 +382,13 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
             fixture.ScriptPath,
             fixture.OutputPath,
-            "PowerForge.DuplicateFunctionFallback",
+            "PowerForge.DuplicateFunction",
             PowerShellCompilationArtifactKind.BinaryModule,
             PowerShellCompilationMode.Hybrid, allowUnreviewedDependencyResolution: true));
 
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.Equal(1, result.Manifest!.CompiledMethods);
-        Assert.Contains(result.Manifest.Diagnostics, diagnostic =>
-            diagnostic.Message.Contains("multiple retained definitions", StringComparison.OrdinalIgnoreCase));
+        Assert.All(result.Manifest.UnitDispositionLedger!.Entries, static unit => Assert.False(unit.RetainedHostedSource));
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run(
             "pwsh",
@@ -398,7 +397,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             "-Command",
             $"Import-Module -Name '{escapedPath}' -Force; (Get-Command Get-Value).CommandType; Get-Value; (Get-Command Get-TypedValue).CommandType; Get-TypedValue");
         Assert.Equal(0, run.ExitCode);
-        Assert.Equal(new[] { "Function", "2", "Cmdlet", "3" }, run.StandardOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(new[] { "Function", "2", "Function", "3" }, run.StandardOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
         Assert.True(string.IsNullOrWhiteSpace(run.StandardError), run.StandardError);
     }
 
@@ -549,7 +548,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     }
 
     [Fact]
-    public void Build_HybridModuleRetainsPrivateTypedHelperNeededByFallbackFunction()
+    public void Build_HybridModuleKeepsNativePrivateHelperHiddenFromCallers()
     {
         using var fixture = ArtifactFixture.Create(
             "function Get-PrivateValue { return 7 }; function Get-PublicValue { return Get-PrivateValue }; Export-ModuleMember -Function @('Get-PublicValue')",
@@ -564,24 +563,21 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
         Assert.True(result.Succeeded, result.Error + Environment.NewLine + result.BuildOutput);
         Assert.Equal(2, result.Manifest!.AnalyzedUnits);
         Assert.Equal(2, result.Manifest.EmittedUnits);
-        Assert.Equal(1, result.Manifest.RuntimeRoutedUnits);
+        Assert.Equal(2, result.Manifest.RuntimeRoutedUnits);
         Assert.Equal(0, result.Manifest.FallbackUnits);
-        Assert.Equal(1, result.Manifest.ShapedFallbackUnits);
+        Assert.Equal(0, result.Manifest.ShapedFallbackUnits);
         Assert.Equal(100d, result.Manifest.CompilationCoveragePercentage);
         Assert.True(result.Manifest.UsesPowerShellRuntimeFallback);
         var ledger = Assert.IsType<PowerShellCompilationUnitDispositionLedger>(result.Manifest.UnitDispositionLedger);
         Assert.Equal(result.Manifest.AnalyzedUnits, ledger.AnalyzedUnits);
         Assert.Equal(result.Manifest.EmittedUnits, ledger.EmittedUnits);
         Assert.Equal(result.Manifest.RuntimeRoutedUnits, ledger.RuntimeRoutedUnits);
-        var privateHelper = Assert.Single(ledger.Entries, static entry => entry.Name == "Get-PrivateValue");
-        Assert.True(privateHelper.EmittedClrMethod);
-        Assert.True(privateHelper.RetainedHostedSource);
-        Assert.True(privateHelper.ShapingFallback);
-        Assert.Equal("TypedArtifact+HostedSource", privateHelper.ArtifactDisposition);
-        var publicFunction = Assert.Single(ledger.Entries, static entry => entry.Name == "Get-PublicValue");
-        Assert.True(publicFunction.EmittedClrMethod);
-        Assert.True(publicFunction.EmittedBinaryCmdlet);
-        Assert.False(publicFunction.RetainedHostedSource);
+        Assert.All(ledger.Entries, static entry =>
+        {
+            Assert.True(entry.UsesNativeFunctionBinding);
+            Assert.False(entry.EmittedBinaryCmdlet);
+            Assert.False(entry.RetainedHostedSource);
+        });
         var escapedPath = result.ArtifactPath!.Replace("'", "''", StringComparison.Ordinal);
         var run = Run(
             "pwsh",
@@ -595,9 +591,9 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
     }
 
     [Theory]
-    [InlineData(PowerShellCompilationArtifactKind.Library)]
-    [InlineData(PowerShellCompilationArtifactKind.BinaryModule)]
-    public void Build_StrictDllRejectsEligibleTopLevelUnitThatCannotBeEmitted(PowerShellCompilationArtifactKind kind)
+    [InlineData(PowerShellCompilationArtifactKind.Library, "cannot expose output")]
+    [InlineData(PowerShellCompilationArtifactKind.BinaryModule, "top-level script unit")]
+    public void Build_StrictDllRejectsEligibleTopLevelUnitThatCannotBeEmitted(PowerShellCompilationArtifactKind kind, string reason)
     {
         using var fixture = ArtifactFixture.Create("function Get-Value { return 1 }; return 2");
         var result = new PowerShellCompilationArtifactBuilder().Build(new PowerShellCompilationBuildSpec(
@@ -608,7 +604,7 @@ public sealed partial class PowerShellCompilationArtifactHardeningTests
             PowerShellCompilationMode.Strict, allowUnreviewedDependencyResolution: true));
 
         Assert.False(result.Succeeded);
-        Assert.Contains("top-level script unit", result.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(reason, result.Error, StringComparison.OrdinalIgnoreCase);
         Assert.Empty(Directory.EnumerateFileSystemEntries(fixture.OutputPath));
     }
 

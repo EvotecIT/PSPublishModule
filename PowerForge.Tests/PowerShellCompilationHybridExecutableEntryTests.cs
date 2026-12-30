@@ -198,7 +198,7 @@ public sealed partial class PowerShellCompilationArtifactBuilderTests
     [Fact]
     public void Compile_HybridPreboundEntryRejectsIneligibleRoot()
     {
-        using var fixture = ArtifactFixture.Create("switch -Wildcard ('a') { 'a' { 1 } }");
+        using var fixture = ArtifactFixture.Create("switch -File input.txt { 'a' { 1 } }");
         var plan = new PowerShellCompilationAnalyzer().Analyze(new PowerShellCompilationSpec(
             fixture.ScriptPath, PowerShellCompilationMode.Hybrid, targetFramework: "net10.0",
             capabilities: PowerShellCompilationCapabilities.HybridExecutable));

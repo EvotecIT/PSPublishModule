@@ -4,8 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using PowerForge.Web;
-using YamlDotNet.Serialization;
-using YamlDotNet.Serialization.NamingConventions;
 
 namespace PowerForge.Web;
 
@@ -315,7 +313,7 @@ public static partial class WebSiteBuilder
             if (languageCode.Equals(selectedLanguage, StringComparison.OrdinalIgnoreCase))
             {
                 var strippedRoute = StripLanguagePrefix(localization, route);
-                return BuildRoute(strippedRoute, string.Empty, spec.TrailingSlash);
+                return BuildLocalizedRoute(strippedRoute, spec.TrailingSlash);
             }
         }
 
@@ -332,7 +330,14 @@ public static partial class WebSiteBuilder
             ? "/" + prefix
             : "/" + prefix + "/" + withoutLeadingSlash;
 
-        return BuildRoute(prefixed, string.Empty, spec.TrailingSlash);
+        return BuildLocalizedRoute(prefixed, spec.TrailingSlash);
+    }
+
+    private static string BuildLocalizedRoute(string route, TrailingSlashMode slashMode)
+    {
+        // BuildRoute trims the route, but Ignore leaves a slash that is already there unchanged.
+        var keepSlash = slashMode == TrailingSlashMode.Ignore && route.EndsWith('/');
+        return BuildRoute(route, string.Empty, keepSlash ? TrailingSlashMode.Always : slashMode);
     }
 
     private static string StripLanguagePrefix(ResolvedLocalizationConfig localization, string? route)

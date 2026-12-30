@@ -90,13 +90,16 @@ public sealed class PowerShellCompilationSdkProcessEnvironmentTests
         Assert.Equal(timeout, request.Timeout);
         var values = Assert.IsAssignableFrom<IReadOnlyDictionary<string, string?>>(request.EnvironmentVariables);
         Assert.Equal("true", values["DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"]);
+        // The SDK paths of a parent dotnet command are removed, so they can't mix with the SDK of this build.
+        var parentSdk = new[] { "MSBUILD_EXE_PATH", "MSBuildExtensionsPath", "MSBuildSDKsPath" };
+        Assert.Equal(parentSdk, values.Where(static value => value.Value is null).Select(static value => value.Key).Order(StringComparer.Ordinal));
         if (overrides is null)
         {
-            Assert.Single(values);
+            Assert.Equal(parentSdk.Length + 1, values.Count);
         }
         else
         {
-            Assert.Equal(overrides.Count, values.Count);
+            Assert.Equal(parentSdk.Length + overrides.Count, values.Count);
             foreach (var variable in overrides.Where(static variable => variable.Key != "DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"))
                 Assert.Equal(variable.Value, values[variable.Key]);
             Assert.Equal("false", overrides["DOTNET_SKIP_WORKLOAD_INTEGRITY_CHECK"]);
