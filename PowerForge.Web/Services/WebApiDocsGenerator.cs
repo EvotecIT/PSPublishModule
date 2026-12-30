@@ -964,6 +964,10 @@ public static partial class WebApiDocsGenerator
                     ["width"] = example.Media.Width,
                     ["height"] = example.Media.Height
                 };
+                if (example.Media.DarkUrl is not null)
+                    ((Dictionary<string, object?>)payload["media"]!)["darkUrl"] = example.Media.DarkUrl;
+                if (example.Media.Text is not null)
+                    ((Dictionary<string, object?>)payload["media"]!)["text"] = example.Media.Text;
                 if (example.Media.CapturedAtUtc is not null)
                     ((Dictionary<string, object?>)payload["media"]!)["capturedAtUtc"] = example.Media.CapturedAtUtc.Value.ToString("O");
                 if (example.Media.SourceUpdatedAtUtc is not null)

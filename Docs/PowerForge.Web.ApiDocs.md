@@ -713,6 +713,15 @@ PowerShell references render as a command reference rather than a .NET type page
   rest kept the XML indent). A prompt at the start of example code renders as
   `span.example-code__prompt` outside `<code>`, so copy actions get only the command.
 
+- When a command has several parameter sets, a choice above the syntax shows one set's
+  syntax and parameters. Everything is shown until the reader chooses, and without scripts.
+  A link to a hidden parameter shows all of them again.
+- Example code has a copy button, on C# pages too. It copies the code without the prompt.
+  A block that already has a button from the site's own script keeps that one, whether the
+  script runs earlier or later. Browsers only allow copying on `https` and `localhost`.
+  Style `.pf-copy__button`, `.parameter-set-choice` and `.parameter-set-status`; the script is
+  `docs-content.js`.
+
 ### Screenshots, recordings and sample reports
 
 A module adds media to the examples in its help with one file, `examples.media.json`,
@@ -727,7 +736,10 @@ or under `psExamplesPath`.
     { "Command": "Get-Thing", "Example": 1, "Src": "media/get-thing.png",
       "Alt": "Three things listed with their state", "Caption": "The default view." },
     { "Command": "Export-ThingReport", "Example": "Save a report", "Src": "media/report.html",
-      "Poster": "media/report.png", "Title": "Open the sample report" }
+      "Poster": "media/report.png", "Title": "Open the sample report" },
+    { "Command": "Get-Thing", "Example": 1, "Src": "media/get-thing.txt" },
+    { "Command": "Show-Thing", "Example": 1, "Src": "media/show-light.png", "SrcDark": "media/show-dark.png",
+      "Alt": "The thing viewer" }
   ]
 }
 ```
@@ -736,6 +748,8 @@ or under `psExamplesPath`.
   example. Without it, the media follows the command's last example. Titles survive reordering.
 - `Src` and `Poster` are files inside the folder of `examples.media.json`, which are copied
   into the site, or web addresses, which are used as they are.
+- `SrcDark` is the same image for a dark page. The page shows `Src` when the site sets
+  `data-theme="light"` on the root or body element, and `SrcDark` otherwise.
 - `Type` is only needed when the file name doesn't tell:
 
 | `Type` | Default for | Shows |
@@ -743,9 +757,17 @@ or under `psExamplesPath`.
 | `image` | `.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.svg` | the picture; needs `Alt` |
 | `story` | `.gif`, `.svg` or `.apng` with a `.png` `Poster` | the animation, and the poster for reduced motion and print; needs `Alt` |
 | `video` | `.mp4`, `.webm` | a player |
-| `terminal` | `.cast` | the poster and a link to the recording |
+| `output` | `.txt` | the text right after the example's code, without colour codes; up to 64 KB, from a file only |
+| `terminal` | `.cast` | the recording in a player, and a link to it |
 | `report` | `.html` | the poster and a link that opens the report in a new tab |
 | `link` | | a link |
+
+Terminal recordings are converted while the pages are built and play in the ConsoleMonster
+player, which the site hosts itself. Pages without a recording don't load it. Nothing plays
+until the reader presses play, and Space, the arrow keys, Home and End work when the player
+has focus. Without scripts the page shows the poster, or a picture of the recording's screen
+when there is none. A recording at a web address, or one that can't be read, keeps its poster
+and link; asciicast version 2 is supported. The same applies to recordings beside imported example scripts.
 
 An entry that names an unknown command or example, or a missing file, is left out with a
 `[PFWEB.APIDOCS.POWERSHELL]` warning, so `failOnWarnings` catches media that no longer

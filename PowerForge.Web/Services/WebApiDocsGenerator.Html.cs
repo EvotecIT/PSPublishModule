@@ -137,6 +137,7 @@ public static partial class WebApiDocsGenerator
         var docsScript = JoinHtmlFragments(
             WrapScript(LoadAsset(options, "docs.js", options.DocsScriptPath)),
             prismScripts);
+        var contentScript = WrapScript(LoadAsset(options, "docs-content.js", null));
         var docsHomeUrl = NormalizeDocsHomeUrl(options.DocsHomeUrl, baseUrl);
         var legacyAliasMode = ResolveLegacyAliasMode(options.LegacyAliasMode);
         var social = ResolveApiSocialProfile(options);
@@ -154,6 +155,8 @@ public static partial class WebApiDocsGenerator
         var typeIndex = BuildTypeIndex(types);
         var derivedMap = BuildDerivedTypeMap(types, typeIndex);
         var indexDescription = BuildApiIndexSeoDescription(options, types.Count);
+
+        PrepareTerminalRecordings(outputPath, options, types, warnings);
 
         var indexTemplate = LoadTemplate(options, "docs-index.html", options.DocsIndexTemplatePath);
         var indexHtml = ApplyTemplate(indexTemplate, new Dictionary<string, string?>
@@ -187,6 +190,7 @@ public static partial class WebApiDocsGenerator
             typeRelatedContentMap.TryGetValue(type.FullName, out var relatedContent);
             var typeMain = BuildDocsTypeDetail(type, baseUrl, slugMap, typeIndex, derivedMap, usage, relatedContent, codeLanguage, displayName, labels);
             var typeTemplate = LoadTemplate(options, "docs-type.html", options.DocsTypeTemplatePath);
+            var player = BuildRecordingPlayerAssets(type, baseUrl);
             var pageTitle = $"{displayName} - {options.Title}";
             var typeDescription = BuildApiTypeSeoDescription(options, type, displayName);
             var typeRoute = $"{NormalizeApiRoute(baseUrl).TrimEnd('/')}/{type.Slug}/";
@@ -197,14 +201,14 @@ public static partial class WebApiDocsGenerator
                 ["OPEN_GRAPH_META"] = BuildApiOpenGraphMetaTags(options, social, pageTitle, typeDescription, typeRoute, type, cardContext),
                 ["HEAD_HTML"] = BuildApiPageHeadHtml(head, structuredDataSite, options, social, pageTitle, typeDescription, typeRoute, NormalizeApiIndexRoute(baseUrl), displayName),
                 ["CRITICAL_CSS"] = criticalCss,
-                ["CSS"] = cssBlock,
+                ["CSS"] = JoinHtmlFragments(cssBlock, player.Css),
                 ["HEADER"] = header,
                 ["FOOTER"] = footer,
                 ["BODY_CLASS"] = bodyClass,
                 ["SIDEBAR"] = sidebar,
                 ["SIDEBAR_CLASS"] = sidebarClassForType,
                 ["MAIN"] = typeMain,
-                ["DOCS_SCRIPT"] = docsScript,
+                ["DOCS_SCRIPT"] = JoinHtmlFragments(docsScript, contentScript, player.Script),
                 ["SECTION_LABEL"] = sectionLabelToken
             });
 

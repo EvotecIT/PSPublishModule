@@ -55,6 +55,9 @@ public static partial class WebApiDocsGenerator
 
         if (type.Methods.Count > 0)
         {
+            // The page script offers a choice of parameter set, which needs to know what belongs to each.
+            for (var index = 0; index < type.Methods.Count; index++)
+                type.Methods[index].ParameterSetIndex = type.Methods.Count > 1 ? index : null;
             var usedMemberIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             AppendMemberSections(body, "Syntax", "method", type.Methods, baseUrl, slugMap, relatedContent, codeLanguage, usedMemberIds, treatAsInherited: false, groupOverloads: false, sectionId: "syntax");
         }
@@ -177,7 +180,12 @@ public static partial class WebApiDocsGenerator
         public string? Summary { get; set; }
         public List<string> Sets { get; } = new();
         public List<string> RequiredSets { get; } = new();
+        /// <summary>Positions of the syntaxes that take the parameter.</summary>
+        public SortedSet<int> SetIndexes { get; } = new();
     }
+
+    private static string GetPowerShellParameterSetName(ApiMemberModel member, int index)
+        => string.IsNullOrWhiteSpace(member.ParameterSetName) ? $"Set {index + 1}" : member.ParameterSetName!.Trim();
 
     /// <summary>Merges the parameters of every parameter set into one list, keeping first-seen order.</summary>
     private static List<PowerShellParameterEntry> BuildPowerShellParameterEntries(ApiTypeModel type)
@@ -187,7 +195,7 @@ public static partial class WebApiDocsGenerator
         for (var index = 0; index < type.Methods.Count; index++)
         {
             var member = type.Methods[index];
-            var setName = string.IsNullOrWhiteSpace(member.ParameterSetName) ? $"Set {index + 1}" : member.ParameterSetName!.Trim();
+            var setName = GetPowerShellParameterSetName(member, index);
             foreach (var parameter in member.Parameters)
             {
                 if (parameter is null || string.IsNullOrWhiteSpace(parameter.Name))
@@ -199,6 +207,7 @@ public static partial class WebApiDocsGenerator
                     entries.Add(entry);
                 }
 
+                entry.SetIndexes.Add(index);
                 if (string.IsNullOrWhiteSpace(entry.Summary) && !string.IsNullOrWhiteSpace(parameter.Summary))
                     entry.Summary = parameter.Summary;
                 if (!entry.Sets.Contains(setName, StringComparer.OrdinalIgnoreCase))
@@ -233,17 +242,18 @@ public static partial class WebApiDocsGenerator
                 {
                     var parameter = entry.Parameter;
                     var anchor = "parameter-" + Slugify(parameter.Name);
+                    var sets = setCount > 1 ? $" data-parameter-sets=\"{string.Join(' ', entry.SetIndexes)}\"" : string.Empty;
                     var defaultText = string.IsNullOrWhiteSpace(parameter.DefaultValue) || IsPowerShellNoneValue(parameter.DefaultValue)
                         ? string.Empty
                         : $" = {parameter.DefaultValue}";
                     body.Line(
-                        $"<dt id=\"{System.Web.HttpUtility.HtmlAttributeEncode(anchor)}\"><span class=\"param-name\">-{System.Web.HttpUtility.HtmlEncode(parameter.Name)}</span> " +
+                        $"<dt id=\"{System.Web.HttpUtility.HtmlAttributeEncode(anchor)}\"{sets}><span class=\"param-name\">-{System.Web.HttpUtility.HtmlEncode(parameter.Name)}</span> " +
                         $"<span class=\"param-type{(entry.RequiredSets.Count == 0 ? " optional" : string.Empty)}\">{RenderPowerShellTypeReference(parameter.Type, baseUrl, slugMap)}</span>" +
                         $"<span class=\"param-default\">{System.Web.HttpUtility.HtmlEncode(defaultText)}</span>{BuildPowerShellParameterChips(entry, setCount)}</dt>");
                     if (!string.IsNullOrWhiteSpace(entry.Summary))
-                        body.Line($"<dd>{RenderLinkedText(entry.Summary, baseUrl, slugMap)}</dd>");
+                        body.Line($"<dd{sets}>{RenderLinkedText(entry.Summary, baseUrl, slugMap)}</dd>");
                     if (parameter.PossibleValues.Count > 0)
-                        body.Line($"<dd class=\"param-possible-values\">Possible values: {RenderPowerShellPossibleValues(parameter.PossibleValues)}</dd>");
+                        body.Line($"<dd class=\"param-possible-values\"{sets}>Possible values: {RenderPowerShellPossibleValues(parameter.PossibleValues)}</dd>");
                 }
             }
             body.Line("</dl>");
