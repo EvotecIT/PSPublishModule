@@ -19,12 +19,12 @@ on:
         default: true
         type: boolean
       powerforge_ref:
-        description: PSPublishModule ref used to resolve the shared housekeeping action.
+        description: PSPublishModule ref of the housekeeping action. Defaults to the commit of this workflow.
         required: false
         default: ""
         type: string
       powerforge-ref:
-        description: PSPublishModule ref used to resolve the shared housekeeping action.
+        description: PSPublishModule ref of the housekeeping action. Defaults to the commit of this workflow.
         required: false
         default: ""
         type: string
@@ -84,6 +84,7 @@ jobs:
           INPUT_CONFIG_PATH_LEGACY: ${{ inputs['config-path'] }}
           INPUT_POWERFORGE_REF: ${{ inputs.powerforge_ref }}
           INPUT_POWERFORGE_REF_LEGACY: ${{ inputs['powerforge-ref'] }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
           INPUT_REPORT_PATH: ${{ inputs.report_path }}
           INPUT_REPORT_PATH_LEGACY: ${{ inputs['report-path'] }}
           INPUT_SUMMARY_PATH: ${{ inputs.summary_path }}
@@ -108,7 +109,11 @@ jobs:
           }
 
           if ([string]::IsNullOrWhiteSpace($powerforgeRef)) {
-            $powerforgeRef = 'main'
+            $powerforgeRef = [string]$env:WORKFLOW_SHA
+          }
+
+          if ([string]::IsNullOrWhiteSpace($powerforgeRef)) {
+            throw 'Unable to resolve the shared workflow commit from job.workflow_sha. Pass powerforge_ref explicitly.'
           }
 
           $reportPath = if ([string]::IsNullOrWhiteSpace($env:INPUT_REPORT_PATH)) {
