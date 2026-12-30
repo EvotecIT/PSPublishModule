@@ -35,8 +35,8 @@ public sealed partial class AppStoreConnectReviewSubmissionService
     }
 
     // Only the release coordinator calls this after confirming the plan hash and taking the app lease.
-    internal async Task PrepareReplacementAsync(AppleReviewReplacement next, bool cancellationAttempted,
-        bool renameAttempted, Action<string> checkpoint, Action<TimeSpan> delay, int polls, TimeSpan interval)
+    internal async Task<ReplacementDraft?> PrepareReplacementAsync(AppleReviewReplacement next, bool cancellationAttempted,
+        bool renameAttempted, Action<string> checkpoint, Action<TimeSpan> delay, int polls, TimeSpan interval, bool previouslyPrepared = false)
     {
         var old = next.Previous;
         var platform = AppStoreConnectClient.ToAppStoreConnectPlatform(old.Platform);
@@ -64,6 +64,16 @@ public sealed partial class AppStoreConnectReviewSubmissionService
             var selected = await _client.GetVersionBuildIdAsync(version.Id).ConfigureAwait(false);
             if (states.Length == 0)
                 throw new InvalidOperationException("Missing review replacement version state.");
+            if (previouslyPrepared && cancellationAttempted && expectedVersion == next.Version &&
+                selected == next.BuildId && states.All(s => s == "READY_FOR_REVIEW"))
+            {
+                await VerifyReplacementBuildAsync(next).ConfigureAwait(false);
+                var draft = RequireOneWithdrawalTarget((await _client.GetReviewSubmissionsAsync(old.AppId, old.Platform)
+                    .ConfigureAwait(false)).Where(IsReadyForReview).ToArray(), "ready replacement draft");
+                var items = await _client.GetReviewSubmissionItemsAsync(draft.Id).ConfigureAwait(false);
+                var item = await VerifyReplacementItemAsync(next, draft, items, true, CancellationToken.None).ConfigureAwait(false);
+                return new ReplacementDraft { Submission = draft, Item = item };
+            }
             if (!states.All(s => s == "DEVELOPER_REJECTED"))
             {
                 if (!renameAttempted && selected == old.BuildId &&
@@ -79,7 +89,7 @@ public sealed partial class AppStoreConnectReviewSubmissionService
             if (expectedVersion == next.Version)
             {
                 checkpoint("ReviewReplacementReady");
-                return;
+                return null;
             }
 
             await RefuseConflictingDraftAsync(next).ConfigureAwait(false);
@@ -92,5 +102,24 @@ public sealed partial class AppStoreConnectReviewSubmissionService
         }
 
         throw new TimeoutException("Apple review replacement is pending. Reconcile with --apple-continue using the original approved plan.");
+    }
+
+    private async Task<AppStoreConnectReviewSubmissionItemInfo> VerifyReplacementItemAsync(
+        AppleReviewReplacement replacement, AppStoreConnectReviewSubmissionInfo submission,
+        AppStoreConnectReviewSubmissionItemInfo[] items, bool requireReady, CancellationToken cancellationToken)
+    {
+        var old = replacement.Previous;
+        if (items.Length != 1 || string.IsNullOrWhiteSpace(items[0].Id) ||
+            string.IsNullOrWhiteSpace(items[0].AppStoreVersionId) || string.IsNullOrWhiteSpace(submission.Id) ||
+            submission.Platform != AppStoreConnectClient.ToAppStoreConnectPlatform(old.Platform) ||
+            (requireReady && (!IsReadyForReview(submission) || items[0].State != "READY_FOR_REVIEW")) ||
+            (!string.IsNullOrEmpty(items[0].ReviewSubmissionId) && items[0].ReviewSubmissionId != submission.Id))
+            throw new InvalidOperationException("Replacement submission must contain only the exact reviewed version.");
+        var bound = await _client.GetReviewWithdrawalVersionAsync(items[0].AppStoreVersionId!, cancellationToken).ConfigureAwait(false);
+        if (!bound.HasValue || bound.Value.AppId != old.AppId || bound.Value.BuildId != replacement.BuildId ||
+            bound.Value.Version.Id != old.AppStoreVersionId || bound.Value.Version.VersionString != replacement.Version ||
+            bound.Value.Version.Platform != submission.Platform)
+            throw new InvalidOperationException("Replacement version or selected build changed during review verification.");
+        return items[0];
     }
 }

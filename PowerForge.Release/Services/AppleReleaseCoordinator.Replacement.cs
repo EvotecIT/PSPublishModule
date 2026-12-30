@@ -2,7 +2,7 @@ namespace PowerForge;
 
 internal sealed partial class AppleReleaseCoordinator
 {
-    private void PrepareReplacement(PowerForgeAppleReleasePlan plan, PowerForgeAppleAppReleaseTargetPlan app,
+    private ReplacementDraft? PrepareReplacement(PowerForgeAppleReleasePlan plan, PowerForgeAppleAppReleaseTargetPlan app,
         AppleReviewReplacement replacement)
     {
         var history = _appleReceiptStore.ReadAll(plan)
@@ -13,10 +13,10 @@ internal sealed partial class AppleReleaseCoordinator
             throw new InvalidOperationException("Review submission was attempted. Verify the exact selected build and submission on Apple before continuing.");
         using var client = new AppStoreConnectClient(CreateAppStoreConnectCredential(plan));
         var pollSeconds = Math.Max(1, plan.Automation.PollIntervalSeconds);
-        new AppStoreConnectReviewSubmissionService(client).PrepareReplacementAsync(replacement,
+        return new AppStoreConnectReviewSubmissionService(client).PrepareReplacementAsync(replacement,
             history.Contains("ReviewCancellationStarted"), history.Contains("ReviewRenameStarted"),
             phase => RecordReplacementCheckpoint(plan, app, phase), _delay, 1 + plan.Automation.ProcessingTimeoutSeconds / pollSeconds,
-            TimeSpan.FromSeconds(pollSeconds)).GetAwaiter().GetResult();
+            TimeSpan.FromSeconds(pollSeconds), history.Contains("ReviewReplacementReady")).GetAwaiter().GetResult();
     }
 
     private void RecordReplacementCheckpoint(PowerForgeAppleReleasePlan plan, PowerForgeAppleAppReleaseTargetPlan app, string phase)

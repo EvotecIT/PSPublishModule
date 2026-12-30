@@ -654,12 +654,18 @@ the new submission. PowerForge accepts only a pending single-item submission
 and a distinct, unexpired `VALID` replacement. It rechecks both before
 cancellation, waits for `DEVELOPER_REJECTED`, and updates the same version
 resource if the version number changes. It verifies the approved IDs through
-selection and checks the sole review item before submission. This action never
-releases the app publicly.
+selection and checks the sole review item before submission. Ship does not
+invoke the separate `Release` action. The existing version keeps its release
+policy, so Apple may release it automatically after approval. Check that policy
+before confirming replacement.
 
 On interruption, keep the history directory and repeat the confirmed continuation
 with the same hash and both confirmations. Cancellation and rename checkpoints
-trigger readback instead of another PATCH. If Apple never confirms a write, inspect
+trigger readback instead of another PATCH. If Apple already has a
+`READY_FOR_REVIEW` draft, continuation requires a prior preparation checkpoint,
+the exact selected build and a single verified review item. It skips distribution
+preparation and rechecks the draft before submission.
+If Apple never confirms a write, inspect
 the exact version and review submission before taking further action. A submission
 that was attempted but cannot be verified also stops for reconciliation.
 
@@ -668,10 +674,14 @@ that was attempted but cannot be verified also stops for reconciliation.
 The local pinned launcher can reuse a previously built CLI across application
 checkouts. Prime it on a trusted invocation, for example a read-only local run
 history query. Keep the digest printed on standard error in the operator's
-trusted settings, separate from the archive.
+trusted settings, separate from the archive. Run the example from the PowerForge
+checkout with the full pinned commit, the clean consumer checkout path and its
+GitHub repository name in `owner/repository` form.
 
 ```bash
-POWERFORGE_PINNED_CLI_CACHE=prime pwsh -NoProfile -File scripts/invoke-pinned-powerforge.ps1 \
+POWERFORGE_PINNED_CLI_CACHE=prime pwsh -NoProfile -File scripts/Invoke-PinnedPowerForge.ps1 \
+  -ExpectedCommit "$powerforgeCommit" -ConsumerRoot "$consumerRoot" \
+  -ExpectedConsumerRepository "$consumerRepository" \
   apple-release runs --config powerforge.release.json --output json
 
 export POWERFORGE_PINNED_CLI_CACHE="$trustedDigest"

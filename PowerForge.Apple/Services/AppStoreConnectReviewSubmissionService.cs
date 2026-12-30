@@ -59,13 +59,11 @@ public sealed partial class AppStoreConnectReviewSubmissionService
             {
                 var items = await _client.GetReviewSubmissionItemsAsync(submission.Id, cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
-                var item = items.FirstOrDefault(candidate => MatchesAppStoreVersion(candidate, version.Id));
+                var item = request.Replacement is { } active
+                    ? await VerifyReplacementItemAsync(active, submission, items, false, cancellationToken).ConfigureAwait(false)
+                    : items.FirstOrDefault(candidate => MatchesAppStoreVersion(candidate, version.Id));
                 if (item is not null)
                 {
-                    if (request.Replacement != null && (items.Length != 1 || string.IsNullOrWhiteSpace(item.Id) ||
-                        string.IsNullOrWhiteSpace(item.AppStoreVersionId) || submission.Platform != version.Platform ||
-                        (!string.IsNullOrEmpty(item.ReviewSubmissionId) && item.ReviewSubmissionId != submission.Id)))
-                        throw new InvalidOperationException("Cannot verify a single replacement review item.");
                     var selectedBuildId = await _client.GetVersionBuildIdAsync(version.Id, cancellationToken).ConfigureAwait(false);
                     if (build is null || !string.Equals(selectedBuildId, build.Id, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"App Store version '{versionString}' changed its selected build while verifying the existing submission.");
@@ -90,27 +88,33 @@ public sealed partial class AppStoreConnectReviewSubmissionService
                     string.Join("; ", readiness.Checks.Where(static check => !check.Passed).Select(static check => check.Message)));
         }
 
-        var (reviewSubmission, reviewSubmissionItem) = await ResolveReviewSubmissionAsync(
-            appId,
-            request.Platform,
-            version.Id,
-            versionString,
-            messages,
-            cancellationToken).ConfigureAwait(false);
+        var resumed = request.ResumedDraft;
+        if (resumed != null)
+        {
+            var states = ReviewStates(version.AppStoreState, version.AppVersionState);
+            if (request.Replacement == null || states.Length == 0 || states.Any(s => s != "READY_FOR_REVIEW"))
+                throw new InvalidOperationException("Replacement draft state changed before submission.");
+        }
+        var (reviewSubmission, reviewSubmissionItem) = resumed == null
+            ? await ResolveReviewSubmissionAsync(appId, request.Platform, version.Id, versionString, messages, cancellationToken)
+                .ConfigureAwait(false)
+            : (resumed.Submission, resumed.Item);
 
         if (request.Replacement is { } replacement)
         {
+            if (resumed != null)
+            {
+                var current = await _client.GetReviewSubmissionAsync(reviewSubmission.Id, cancellationToken).ConfigureAwait(false);
+                if (current == null || current.Id != reviewSubmission.Id)
+                    throw new InvalidOperationException("Replacement draft changed before submission.");
+                reviewSubmission = current;
+            }
             var items = await _client.GetReviewSubmissionItemsAsync(reviewSubmission.Id, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
-            if (items.Length != 1 || string.IsNullOrWhiteSpace(items[0].Id) || items[0].Id != reviewSubmissionItem.Id ||
-                string.IsNullOrWhiteSpace(items[0].AppStoreVersionId) || items[0].State != "READY_FOR_REVIEW" ||
-                (!string.IsNullOrEmpty(items[0].ReviewSubmissionId) && items[0].ReviewSubmissionId != reviewSubmission.Id))
-                throw new InvalidOperationException("Replacement submission must contain only the exact reviewed version.");
-            var bound = await _client.GetReviewWithdrawalVersionAsync(items[0].AppStoreVersionId!, cancellationToken).ConfigureAwait(false);
-            if (!bound.HasValue || bound.Value.AppId != appId || bound.Value.BuildId != replacement.BuildId ||
-                bound.Value.Version.Id != version.Id || bound.Value.Version.VersionString != versionString ||
-                bound.Value.Version.Platform != version.Platform)
-                throw new InvalidOperationException("Replacement version or selected build changed before submission.");
+            var verified = await VerifyReplacementItemAsync(replacement, reviewSubmission, items, true, cancellationToken)
+                .ConfigureAwait(false);
+            if (verified.Id != reviewSubmissionItem.Id)
+                throw new InvalidOperationException("Replacement review item changed before submission.");
             (request.BeforeReplacementSubmission ?? throw new InvalidOperationException("Missing replacement journal."))();
         }
         var submittedId = reviewSubmission.Id;

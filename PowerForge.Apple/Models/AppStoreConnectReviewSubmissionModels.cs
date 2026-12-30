@@ -45,6 +45,7 @@ public sealed class AppStoreConnectReviewSubmissionItemInfo
 public sealed class AppStoreConnectReviewSubmissionRequest
 {
     internal AppleReviewReplacement? Replacement { get; set; }
+    internal ReplacementDraft? ResumedDraft { get; set; }
     internal Action? BeforeReplacementSubmission { get; set; }
 
     /// <summary>App Store Connect API credential. Required when the request is executed by the default release runner.</summary>
@@ -112,4 +113,10 @@ public sealed class AppStoreConnectReviewSubmissionResult
 
     /// <summary>Submission messages useful for release logs.</summary>
     public string[] Messages { get; set; } = Array.Empty<string>();
+}
+
+internal sealed class ReplacementDraft
+{
+    internal AppStoreConnectReviewSubmissionInfo Submission { get; set; } = new();
+    internal AppStoreConnectReviewSubmissionItemInfo Item { get; set; } = new();
 }
