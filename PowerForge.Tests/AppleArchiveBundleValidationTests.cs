@@ -74,6 +74,41 @@ public sealed class AppleArchiveBundleValidationTests
         Assert.Contains(AppleReleaseFailureClassifier.Classify(error.Message), d => d.Code == "APPLE_INVALID_INTENT_DESCRIPTION");
     }
 
+    [Theory]
+    [InlineData("com.example.app", "app-store-connect", true)]
+    [InlineData(null, "app-store-connect", true)]
+    [InlineData("com.example.app", "developer-id", false)]
+    public async Task Standalone_export_checks_intents_without_requiring_signatures(
+        string? bundleId, string method, bool blocked)
+    {
+        using var fixture = new Fixture(false);
+        var paths = fixture.Request();
+        var request = new AppleAppArchiveUploadRequest
+        {
+            ArchivePath = paths.ArchivePath,
+            ExportPath = paths.ExportPath,
+            BundleId = bundleId,
+            Method = method
+        };
+        var directory = Directory.CreateDirectory(Path.Combine(request.ArchivePath, "Products", "Applications",
+            "Example.app", "PlugIns", "Widget.appex", "Metadata.appintents"));
+        var metadata = Path.Combine(directory.FullName, "extract.actionsdata");
+        File.WriteAllText(metadata, """{"actions":{"Ask":{"descriptionMetadata":{"descriptionText":{"key":"Ask Siri."}}}}}""");
+        var runner = new InspectionRunner { Defect = "signature" };
+        var service = new AppleAppArchiveService(runner);
+        if (blocked)
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.UploadArchiveAsync(request));
+            Assert.Contains("Invalid Siri Support", error.Message);
+            Assert.Equal(0, runner.Exports);
+            File.Delete(metadata);
+        }
+
+        Assert.True((await service.UploadArchiveAsync(request)).Succeeded);
+        Assert.Equal(1, runner.Exports);
+        Assert.Empty(runner.CodesignTimeouts);
+    }
+
     [Fact]
     public void Classify_recognizes_an_Apple_rejection_after_processing()
     {
