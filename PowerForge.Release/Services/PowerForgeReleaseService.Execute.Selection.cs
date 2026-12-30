@@ -46,6 +46,7 @@ internal sealed partial class PowerForgeReleaseService
         }
         var registryPublishingSkippedForVerifiedGitHubRecovery =
             ReleaseGitHubPublisher.ApplyVerifiedGitHubRecoveryPublishingOverrides(spec, request);
+        AppleReleaseCoordinator.RestoreShipRun(spec.AppleApps, request, configPath);
         AppleReleaseCoordinator.ApplyAppleAction(spec.AppleApps, request);
         var explicitAppleAction = request.AppleAction != PowerForgeAppleReleaseAction.Configured;
         var configDirectory = Path.GetDirectoryName(configPath) ?? Directory.GetCurrentDirectory();

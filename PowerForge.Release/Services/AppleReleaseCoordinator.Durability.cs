@@ -17,6 +17,7 @@ internal sealed partial class AppleReleaseCoordinator
         {
             Action = plan.Action,
             ShipPhase = plan.ShipPhase,
+            ShipRun = plan.ShipRun,
             SourceCommit = plan.SourceCommit,
             PlanSha256 = plan.ApprovedPlanSha256 ?? expectedPlanSha256,
             Versioning = plan.ApprovedVersioning,

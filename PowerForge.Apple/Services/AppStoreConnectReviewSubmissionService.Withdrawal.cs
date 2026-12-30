@@ -68,6 +68,12 @@ public sealed partial class AppStoreConnectReviewSubmissionService
     {
         if (reviewedPlan is null) throw new ArgumentNullException(nameof(reviewedPlan));
         if (!confirmWithdrawal) throw new InvalidOperationException("Review withdrawal requires explicit confirmation of the exact single-item plan.");
+        return await WithdrawCoreAsync(reviewedPlan, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<AppStoreConnectReviewWithdrawalResult> WithdrawCoreAsync(
+        AppStoreConnectReviewWithdrawalPlan reviewedPlan, Func<Task>? beforeCancel, CancellationToken cancellationToken)
+    {
         // Snapshot the reviewed object before awaiting so caller edits cannot redirect the operation.
         var expected = new AppStoreConnectReviewWithdrawalPlan
         {
@@ -87,6 +93,8 @@ public sealed partial class AppStoreConnectReviewSubmissionService
             current.AppVersionState != expected.AppVersionState || current.SubmissionState != expected.SubmissionState || current.ItemState != expected.ItemState)
             throw new InvalidOperationException("The reviewed withdrawal binding or state changed. Read and review a fresh plan before cancellation.");
 
+        if (beforeCancel != null)
+            await beforeCancel().ConfigureAwait(false);
         try
         {
             var response = await _client.CancelReviewSubmissionAsync(current.ReviewSubmissionId, cancellationToken).ConfigureAwait(false);

@@ -592,6 +592,99 @@ The compiled PowerShell surface exposes the same intent through
 `-AppleShipTestFlightTarget`, `-AppleShipAppStoreTarget`, and the opt-in
 `-AppleShipSyncScreenshots` switch.
 
+### Continue a saved Ship run
+
+With receipts and resume enabled, a Ship release plan stores its target names,
+marketing version, routes, processing settings and adoption choice. I keep the
+source SHA and the reviewed plan SHA separately. The plan hash is the run ID.
+A version checkpoint still needs its own source change and a fresh release plan.
+
+```bash
+powerforge apple-release runs --config powerforge.release.json \
+  --apple-source-commit "$source" --output json
+
+powerforge apple-release Ship --config powerforge.release.json \
+  --apple-source-commit "$source" --apple-continue \
+  --apple-expected-plan-sha256 "$approved" --confirm-apple-action --brief --output json
+```
+
+`runs` reads local history for the checked-out commit without contacting Apple.
+It lists the last phase, checkpoint, targets, completion flag and receipt path
+for each started run. It cannot tell whether an Apple request completed after
+a crash. A confirmed continuation restores the reviewed settings from journal
+history, falling back to the saved plan before the first attempt. It rebuilds
+the plan and compares the hash under the release lock. Keep the same pinned
+tool and checkout. Review a new plan if inputs change. Do not supply new target
+or wait options on a continuation.
+
+A scheduler can invoke the same confirmed continuation after a bounded wait
+or a process restart. It must retain the approved hash separately and stop on
+failed validation, ambiguous writes or a closed mutation gate. No credential,
+approval or background job is stored by these commands. Older Ship receipts
+remain evidence, but plans from before saved runs need a fresh review.
+
+Keep each checkout’s receipt chain together. Combining independent histories
+in one directory makes verification fail. Preserve the originals and return
+to the checkout with the complete chain for the approved run. For a new release,
+start from a clean checkout and review a new plan.
+
+### Replace one pending App Review submission
+
+First upload the replacement through TestFlight and verify its source, platform,
+version and build. Use a separate Ship plan with one App Store target, existing
+build adoption, processing waits, remote screenshots and full readiness checks.
+The selector identifies the **old** version, build and submission. The new
+version and build come from the checked-in source.
+
+```bash
+powerforge apple-release Ship --config powerforge.release.json \
+  --apple-source-commit "$source" --apple-version 2.6 \
+  --apple-app-store-target "CasaRay iOS" --apple-adopt-existing-build \
+  --apple-replace-review "2.5:37:$oldSubmissionId" --plan --brief --output json
+
+# Inspect the previous version, selected build, submission, sole item and new build ID.
+powerforge apple-release Ship --config powerforge.release.json \
+  --apple-source-commit "$source" --apple-continue \
+  --apple-expected-plan-sha256 "$approved" --confirm-apple-action \
+  --confirm-apple-replacement --brief --output json
+```
+
+Cancellation removes the old submission from review. Apple can still refuse
+the new submission. PowerForge accepts only a pending single-item submission
+and a distinct, unexpired `VALID` replacement. It rechecks both before
+cancellation, waits for `DEVELOPER_REJECTED`, and updates the same version
+resource if the version number changes. It verifies the approved IDs through
+selection and checks the sole review item before submission. This action never
+releases the app publicly.
+
+On interruption, keep the history directory and repeat the confirmed continuation
+with the same hash and both confirmations. Cancellation and rename checkpoints
+trigger readback instead of another PATCH. If Apple never confirms a write, inspect
+the exact version and review submission before taking further action. A submission
+that was attempted but cannot be verified also stops for reconciliation.
+
+### Cache the pinned CLI on the signing Mac
+
+The local pinned launcher can reuse a previously built CLI across application
+checkouts. Prime it on a trusted invocation, for example a read-only local run
+history query. Keep the digest printed on standard error in the operator's
+trusted settings, separate from the archive.
+
+```bash
+POWERFORGE_PINNED_CLI_CACHE=prime pwsh -NoProfile -File scripts/invoke-pinned-powerforge.ps1 \
+  apple-release runs --config powerforge.release.json --output json
+
+export POWERFORGE_PINNED_CLI_CACHE="$trustedDigest"
+```
+
+The cache holds only CLI output under `~/.powerforge-pinned-cli`. Each warm
+invocation checks a private copy against the supplied SHA-256, verifies the
+PowerForge commit, SDK, runtime identifier, configuration and dotnet host hash,
+then runs from a fresh extraction. Consumer checks and evidence validation
+still run. A missing, changed or mismatched entry stops the command. Prime a
+new entry after changing pins or SDKs. Clear the variable to use a clean build.
+Remove unused digest-named ZIP files when no operator is using them.
+
 ### Receipts and recovery
 
 Each executed Apple action writes an atomic latest receipt and one immutable attempt

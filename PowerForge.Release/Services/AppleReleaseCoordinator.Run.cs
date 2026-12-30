@@ -535,6 +535,14 @@ internal sealed partial class AppleReleaseCoordinator
                                  result.RemoteState is { } remoteState &&
                                  AssertSinglePlatformState(remoteState, app) is { MatchedBuildSelected: true, Version: { } existingVersion } &&
                                  AppStoreConnectReviewSubmissionService.IsSubmittedVersion(existingVersion);
+            if (plan.ShipRun?.Replacement is { } replacement && app.ShipToAppStoreReview && !existingReview)
+            {
+                if (!result.Success || replacement.Previous.AppId != app.AppStoreConnectAppId ||
+                    replacement.Previous.Platform != app.Platform || !plan.PrepareDistribution ||
+                    !plan.SelectBuildForDistribution || !plan.SubmitForReview)
+                    throw new InvalidOperationException("The selected target is not ready for review replacement.");
+                PrepareReplacement(plan, app, replacement);
+            }
             var appInfoMetadataSpecs = app.DistributionRoute == AppleDistributionRoute.AppStore &&
                                        !existingReview &&
                                        ShouldRunAppleShipAppStoreStep(plan, app) &&
@@ -566,7 +574,8 @@ internal sealed partial class AppleReleaseCoordinator
                     VersionString = distributionValues.MarketingVersion,
                     BuildNumber = distributionValues.BuildNumber,
                     Platform = app.Platform,
-                    CreateVersion = plan.PrepareDistribution,
+                    Replacement = plan.ShipRun?.Replacement,
+                    CreateVersion = plan.PrepareDistribution && plan.ShipRun?.Replacement == null,
                     SelectBuild = plan.PrepareDistribution && plan.SelectBuildForDistribution,
                     RequireValidBuild = !plan.AllowUnprocessedDistributionBuild,
                     ScreenshotSpec = plan.SyncScreenshots && matchingScreenshotSpecs.Length == 1 ? matchingScreenshotSpecs[0].Spec : null,
@@ -658,6 +667,14 @@ internal sealed partial class AppleReleaseCoordinator
                     VersionString = reviewValues.MarketingVersion,
                     BuildNumber = reviewValues.BuildNumber,
                     Platform = app.Platform,
+                    Replacement = plan.ShipRun?.Replacement,
+                    BeforeReplacementSubmission = plan.ShipRun?.Replacement == null ? null :
+                        () =>
+                        {
+                            if (existingReview)
+                                throw new InvalidOperationException("The existing submission changed during verification.");
+                            RecordReplacementCheckpoint(plan, app, "ReviewSubmitStarted");
+                        },
                     RequireSelectedBuild = !plan.AllowUnselectedReviewBuild,
                     RequireValidBuild = !plan.AllowUnprocessedReviewBuild,
                     CheckReadiness = !plan.SkipReviewReadinessCheck,

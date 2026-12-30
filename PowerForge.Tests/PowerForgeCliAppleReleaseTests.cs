@@ -8,6 +8,35 @@ public sealed partial class PowerForgeCliAppleReleaseTests
     private const string ApprovedSourceCommit = "0123456789abcdef0123456789abcdef01234567";
 
     [Fact]
+    public void AppleRelease_ContinueMapsApprovalWithoutRouteOverrides()
+    {
+        var request = BuildReleaseRequest(
+            ["--apple-action", "Ship", "--apple-continue", "--confirm-apple-action", "--confirm-apple-replacement",
+                "--apple-source-commit", ApprovedSourceCommit, "--apple-expected-plan-sha256", new string('a', 64)],
+            "/tmp/powerforge.release.json", false, false, false, false, false);
+        Assert.True(request.AppleContinue);
+        Assert.True(request.AppleConfirmReplacement);
+        Assert.True(request.AppleActionConfirmed);
+        Assert.Null(request.AppleMarketingVersion);
+        Assert.Null(request.AppleWaitForProcessing);
+        Assert.Null(request.AppleResume);
+        Assert.Empty(request.AppleShipAppStoreTargets);
+        Assert.Empty(request.AppleShipTestFlightTargets);
+    }
+
+    [Fact]
+    public void AppleRelease_ShipReplacementRequiresSeparateConfirmation()
+    {
+        var request = BuildReleaseRequest(
+            ["--apple-action", "Ship", "--apple-replace-review", "2.5:37:sub-1", "--confirm-apple-action"],
+            "/tmp/powerforge.release.json", false, false, false, false, false);
+        Assert.Equal("2.5:37:sub-1", request.AppleReplaceReview);
+        var error = Assert.Throws<InvalidOperationException>(() =>
+            AppleReleaseCoordinator.RestoreShipRun(null, request, request.ConfigPath!));
+        Assert.Contains("--confirm-apple-replacement", error.Message);
+    }
+
+    [Fact]
     public void AppleRelease_ShipCliMapsRouteIntentAndDefaultsToRemoteScreenshots()
     {
         var request = BuildReleaseRequest(

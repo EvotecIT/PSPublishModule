@@ -403,6 +403,12 @@ internal static partial class Program
             a.Equals("--apple-sync-screenshots", StringComparison.OrdinalIgnoreCase));
         request.AppleShipSubmitBetaReview = argv.Any(a =>
             a.Equals("--apple-submit-beta-review", StringComparison.OrdinalIgnoreCase));
+        request.AppleContinue = argv.Contains("--apple-continue", StringComparer.OrdinalIgnoreCase);
+        request.AppleReplaceReview = TryGetOptionValue(argv, "--apple-replace-review");
+        var selectors = argv.Count(a => a.Equals("--apple-replace-review", StringComparison.OrdinalIgnoreCase));
+        if (selectors > 1 || (selectors == 1 && string.IsNullOrWhiteSpace(request.AppleReplaceReview)))
+            throw new InvalidOperationException("Specify one --apple-replace-review version:build:submissionId.");
+        request.AppleConfirmReplacement = argv.Contains("--confirm-apple-replacement", StringComparer.OrdinalIgnoreCase);
         request.AppleActionConfirmed = argv.Any(a => a.Equals("--confirm-apple-action", StringComparison.OrdinalIgnoreCase));
         request.AppleAdoptExistingBuild = argv.Any(a => a.Equals("--apple-adopt-existing-build", StringComparison.OrdinalIgnoreCase));
         request.AppleResume = ResolveBooleanOverride(argv, "--apple-resume", "--no-apple-resume", request.AppleResume);
@@ -622,6 +628,7 @@ internal static partial class Program
             Resume = plan.Automation.Resume,
             AdoptExistingBuild = plan.AdoptExistingBuild,
             ShipPhase = plan.ShipPhase,
+            Replacement = plan.ShipRun?.Replacement,
             ReuseRemoteScreenshots = plan.ShipReuseRemoteScreenshots,
             WaitForProcessing = plan.Automation.WaitForProcessing,
             ProcessingTimeoutSeconds = plan.Automation.ProcessingTimeoutSeconds,

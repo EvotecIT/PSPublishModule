@@ -93,6 +93,13 @@ internal sealed partial class AppleReleaseCoordinator
             .OrderBy(static name => name, StringComparer.Ordinal)
             .ToArray();
         plan.ShipReuseRemoteScreenshots = request.AppleShipReuseRemoteScreenshots;
+        plan.ReplaceReview = request.AppleReplaceReview;
+        if (plan.ReplaceReview != null && (!plan.AdoptExistingBuild || appStore.Length != 1 ||
+            testFlight.Length != 0 || !plan.Automation.WriteReceipt || !plan.Automation.Resume ||
+            !plan.Automation.WaitForProcessing || !plan.ShipReuseRemoteScreenshots ||
+            plan.SkipReviewReadinessCheck || plan.AllowUnprocessedDistributionBuild || plan.AllowUnselectedReviewBuild ||
+            plan.AllowReviewSubmissionWhenNotReady || plan.AllowUnprocessedReviewBuild))
+            throw new InvalidOperationException("Review replacement requires one App Store target, existing build adoption, receipts, resume, readiness, processing waits and remote screenshots.");
     }
 
     private static PowerForgeAppleAppReleaseTargetPlan[] ResolveAppleShipTargets(

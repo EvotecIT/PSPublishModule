@@ -5,6 +5,8 @@ namespace PowerForge;
 /// </summary>
 public sealed class AppStoreConnectReleasePreparationRequest
 {
+    internal AppleReviewReplacement? Replacement { get; set; }
+
     /// <summary>App Store Connect API credential. Required when the request is executed by the default release runner.</summary>
     public AppStoreConnectApiCredential? Credential { get; set; }
 

@@ -44,6 +44,9 @@ public sealed class AppStoreConnectReviewSubmissionItemInfo
 /// </summary>
 public sealed class AppStoreConnectReviewSubmissionRequest
 {
+    internal AppleReviewReplacement? Replacement { get; set; }
+    internal Action? BeforeReplacementSubmission { get; set; }
+
     /// <summary>App Store Connect API credential. Required when the request is executed by the default release runner.</summary>
     public AppStoreConnectApiCredential? Credential { get; set; }
 

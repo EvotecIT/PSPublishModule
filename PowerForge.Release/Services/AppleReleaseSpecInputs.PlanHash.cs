@@ -14,6 +14,7 @@ internal static partial class AppleReleaseSpecInputs
         var canonical = new
         {
             receipt.SchemaVersion,
+            receipt.ShipRun,
             receipt.Action,
             receipt.SourceCommit,
             receipt.PlanOnly,

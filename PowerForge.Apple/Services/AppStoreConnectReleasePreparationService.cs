@@ -79,7 +79,7 @@ public sealed partial class AppStoreConnectReleasePreparationService
 
         if (requiresVersion)
         {
-            if (!request.CreateVersion && configuredVersionId is not null)
+            if (request.Replacement == null && !request.CreateVersion && configuredVersionId is not null)
             {
                 version = new AppStoreConnectVersionInfo
                 {
@@ -97,7 +97,7 @@ public sealed partial class AppStoreConnectReleasePreparationService
                     request.Platform,
                     limit: 10,
                     cancellationToken).ConfigureAwait(false);
-                version = versions.FirstOrDefault();
+                version = request.Replacement?.RequireVersion(versions) ?? versions.FirstOrDefault();
             }
 
             if (version is null)
@@ -121,13 +121,14 @@ public sealed partial class AppStoreConnectReleasePreparationService
         var selectedBuild = false;
         if (request.SelectBuild)
         {
-            build = (await _client.GetBuildsAsync(
+            var builds = await _client.GetBuildsAsync(
                 appId,
                 buildNumber,
                 limit: 20,
                 marketingVersion: versionString,
                 platform: request.Platform,
-                cancellationToken: cancellationToken).ConfigureAwait(false)).FirstOrDefault();
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+            build = request.Replacement?.RequireBuild(builds) ?? builds.FirstOrDefault();
             if (build is null)
                 throw new InvalidOperationException($"Build '{buildNumber}' was not found for app '{appId}', version '{versionString}', and platform '{request.Platform}'.");
 
@@ -135,6 +136,14 @@ public sealed partial class AppStoreConnectReleasePreparationService
                 ValidateBuildIsSelectable(build, buildNumber);
 
             previousBuildId = await _client.GetVersionBuildIdAsync(version!.Id, cancellationToken).ConfigureAwait(false);
+            if (request.Replacement is { } replacement)
+            {
+                var states = new[] { version.AppStoreState, version.AppVersionState }.Where(s => !string.IsNullOrWhiteSpace(s)).ToArray();
+                if (states.Length == 0 || states.Any(s => s != "DEVELOPER_REJECTED") ||
+                    (previousBuildId != replacement.Previous.BuildId && previousBuildId != replacement.BuildId &&
+                     !(previousBuildId == null && replacement.Previous.VersionString != replacement.Version)))
+                    throw new InvalidOperationException("The withdrawn version or selected build changed before preparation.");
+            }
             if (string.Equals(previousBuildId, build.Id, StringComparison.OrdinalIgnoreCase))
             {
                 messages.Add($"Build '{buildNumber}' is already selected for App Store version '{versionString}'.");
