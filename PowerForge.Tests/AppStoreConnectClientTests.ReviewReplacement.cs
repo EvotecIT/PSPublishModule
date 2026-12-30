@@ -195,6 +195,56 @@ public sealed partial class AppStoreConnectClientTests
     }
 
     [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ReviewReplacement_skips_unrelated_active_submissions_and_rejects_mixed_matches(
+        bool unrelatedVersion, bool mixedMatch)
+    {
+        const string state = "IN_REVIEW";
+        var submissions = WithdrawalResponse(new
+        {
+            data = new[] { "other", "replacement" }.Select(id => new
+            {
+                type = "reviewSubmissions", id, attributes = new { state, platform = "MAC_OS" }
+            })
+        });
+        var responses = new List<SequenceResponse>
+        {
+            RejectedDraft(state: state), ReplacementBuild(), WithdrawalSelectedBuild("build-29"), submissions
+        };
+        if (unrelatedVersion)
+        {
+            responses.Add(WithdrawalItems("unrelated"));
+            responses.Add(ReplacementBinding(state, "different-version"));
+        }
+        else
+        {
+            responses.Add(WithdrawalResponse(new { data = new[] { new { id = "event", type = "reviewSubmissionItems" } } }));
+        }
+        responses.Add(WithdrawalItems("alias", additionalItem: mixedMatch));
+        responses.Add(ReplacementBinding(state));
+        responses.Add(WithdrawalSelectedBuild("build-29"));
+        var handler = new SequenceHandler(responses.ToArray());
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://api.appstoreconnect.apple.com/v1/") };
+        using var client = new AppStoreConnectClient(CreateCredential(), http);
+        var task = new AppStoreConnectReviewSubmissionService(client).SubmitAsync(new AppStoreConnectReviewSubmissionRequest
+        {
+            AppId = "app-1", Platform = ApplePlatform.macOS, VersionString = "2.3", BuildNumber = "29",
+            Replacement = ReviewedReplacement(), CheckReadiness = false
+        });
+        if (mixedMatch)
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() => task);
+            Assert.Contains("only the exact", error.Message);
+        }
+        else Assert.Equal("replacement", (await task).ReviewSubmission.Id);
+        Assert.EndsWith("/reviewSubmissions/other/items", handler.RequestUris[4].AbsolutePath);
+        Assert.EndsWith("/reviewSubmissions/replacement/items", handler.RequestUris[unrelatedVersion ? 6 : 5].AbsolutePath);
+        Assert.All(handler.Methods, method => Assert.Equal(HttpMethod.Get, method));
+    }
+
+    [Theory]
     [InlineData("resume")]
     [InlineData("mixed")]
     [InlineData("wrong-build")]

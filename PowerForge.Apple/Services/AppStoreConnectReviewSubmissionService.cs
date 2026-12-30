@@ -60,7 +60,7 @@ public sealed partial class AppStoreConnectReviewSubmissionService
                 var items = await _client.GetReviewSubmissionItemsAsync(submission.Id, cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
                 var item = request.Replacement is { } active
-                    ? await VerifyReplacementItemAsync(active, submission, items, false, cancellationToken).ConfigureAwait(false)
+                    ? await FindActiveReplacementItemAsync(active, submission, items, cancellationToken).ConfigureAwait(false)
                     : items.FirstOrDefault(candidate => MatchesAppStoreVersion(candidate, version.Id));
                 if (item is not null)
                 {
@@ -111,7 +111,7 @@ public sealed partial class AppStoreConnectReviewSubmissionService
             }
             var items = await _client.GetReviewSubmissionItemsAsync(reviewSubmission.Id, cancellationToken: cancellationToken)
                 .ConfigureAwait(false);
-            var verified = await VerifyReplacementItemAsync(replacement, reviewSubmission, items, true, cancellationToken)
+            var verified = await VerifyReadyReplacementItemAsync(replacement, reviewSubmission, items, cancellationToken)
                 .ConfigureAwait(false);
             if (verified.Id != reviewSubmissionItem.Id)
                 throw new InvalidOperationException("Replacement review item changed before submission.");
