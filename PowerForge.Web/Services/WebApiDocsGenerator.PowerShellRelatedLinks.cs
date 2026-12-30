@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace PowerForge.Web;
@@ -16,7 +15,7 @@ public static partial class WebApiDocsGenerator
         foreach (var link in command.Elements(commandNs + "relatedLinks").Elements(mamlNs + "navigationLink"))
         {
             var item = BuildPowerShellLink(link.Element(mamlNs + "linkText")?.Value, link.Element(mamlNs + "uri")?.Value);
-            if (item is not null && !type.SeeAlso.Contains(item, StringComparer.OrdinalIgnoreCase))
+            if (item is not null)
                 type.SeeAlso.Add(item);
         }
     }
@@ -45,7 +44,8 @@ public static partial class WebApiDocsGenerator
             var resolved = type.SeeAlso
                 .Select(item => ResolvePowerShellLink(item, names, routes, host, routePrefix))
                 .Where(item => !item.Equals(type.Name, StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+                // Names ignore case; addresses may differ only by it.
+                .DistinctBy(static item => HrefTokenRegex.IsMatch(item) ? item : item.ToUpperInvariant())
                 .ToArray();
             type.SeeAlso.Clear();
             type.SeeAlso.AddRange(resolved);
@@ -86,9 +86,10 @@ public static partial class WebApiDocsGenerator
     /// <summary>Builds one related link: a plain name when there is no address, otherwise a labelled link.</summary>
     private static string? BuildPowerShellLink(string? label, string? address)
     {
-        // Double brackets mark this generator's own link tokens, so help text may not bring any.
-        static string Literal(string value) => Regex.Replace(value, @"\[{2,}", "[", RegexOptions.CultureInvariant, RegexTimeout);
-        var text = Literal(Normalize(label ?? string.Empty)).TrimEnd(':').Trim();
+        // Double brackets mark this generator's own link tokens. A name that contains them becomes a token
+        // without an address, which shows the name exactly as written.
+        static string Name(string value) => value.Contains("[[", StringComparison.Ordinal) ? BuildHrefToken(" ", value) : value;
+        var text = Normalize(label ?? string.Empty).TrimEnd(':').Trim();
         var url = address?.Trim() ?? string.Empty;
         var isWeb = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto";
         if (isWeb || url.StartsWith('/'))
@@ -103,11 +104,16 @@ public static partial class WebApiDocsGenerator
         foreach (var extension in new[] { ".md", ".markdown", ".help.txt" })
         {
             if (fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                return Literal(fileName[..^extension.Length]);
+                return Name(fileName[..^extension.Length]);
         }
         if (AboutHelpNameRegex.IsMatch(url))
             return url;
-        return text.Length > 0 ? text : null;
+        // Help sometimes puts a bare word here, so a relative address has to look like one.
+        var isRelative = !url.Any(char.IsWhiteSpace) && IsSafeLinkTarget(url) &&
+                         (url.Contains('/') || url.Contains('#') || GetUrlExtension(url) is ".html" or ".htm");
+        if (isRelative)
+            return BuildHrefToken(url, text.Length > 0 ? text : url);
+        return text.Length > 0 ? Name(text) : null;
     }
 
     private static string RenderPowerShellRelatedLink(string item, Func<string, string> pageUrl, IReadOnlyDictionary<string, string> slugMap)

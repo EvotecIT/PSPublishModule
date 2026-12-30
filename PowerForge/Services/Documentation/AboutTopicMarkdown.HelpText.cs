@@ -114,11 +114,11 @@ internal static partial class AboutTopicMarkdown
         {
             if (string.IsNullOrWhiteSpace(lines[end]))
             {
-                // A blank line ends the block unless an indented script body goes on after it.
+                // A blank line ends the block unless the script is still open; deeper text alone can be its explanation.
                 var next = end + 1;
                 while (next < lines.Count && string.IsNullOrWhiteSpace(lines[next]))
                     next++;
-                if (next >= lines.Count || CountLeadingSpaces(lines[next]) <= indent)
+                if (next >= lines.Count || CountLeadingSpaces(lines[next]) <= indent || !IsScriptOpen(lines, start, end))
                     break;
                 end = next + 1;
                 continue;
@@ -146,6 +146,13 @@ internal static partial class AboutTopicMarkdown
                index + 1 < lines.Count &&
                !string.IsNullOrWhiteSpace(lines[index + 1]) &&
                StartsCode(lines, index + 1, isExamplesSection);
+    }
+
+    private static bool IsScriptOpen(List<string> lines, int start, int end)
+    {
+        var text = string.Join("\n", lines.Skip(start).Take(end - start));
+        return text.Count(static ch => ch is '{' or '(') > text.Count(static ch => ch is '}' or ')') ||
+               ContinuesOnNextLine(text);
     }
 
     private static bool ContinuesOnNextLine(string line)

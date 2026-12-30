@@ -935,14 +935,14 @@ public static partial class WebApiDocsGenerator
             // Pages of the simple template are files beside each other.
             static string PageUrl(string slug) => slug + ".html";
             html.Line("<div class=\"pf-api-remarks\">");
-            AppendPowerShellAboutSections(html, type, PageUrl, slugMap);
+            var anchors = AppendPowerShellAboutSections(html, type, PageUrl, slugMap);
             if (type.SeeAlso.Count > 0)
             {
                 html.Line("<section id=\"see-also\">");
                 html.Line("<h2>See Also</h2>");
                 html.Line("<ul>");
                 foreach (var item in type.SeeAlso)
-                    html.Line($"<li>{RenderPowerShellRelatedLink(item, PageUrl, slugMap)}</li>");
+                    html.Line($"<li>{ResolveAboutFragments(RenderPowerShellRelatedLink(item, PageUrl, slugMap), anchors)}</li>");
                 html.Line("</ul>");
                 html.Line("</section>");
             }

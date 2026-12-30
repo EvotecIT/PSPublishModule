@@ -193,6 +193,31 @@ EXAMPLES
     }
 
     [Fact]
+    public void AboutTopicMarkdown_BlankLineEndsCode_UnlessTheScriptIsOpen()
+    {
+        const string content = """
+            TOPIC
+                about_X
+
+            EXAMPLES
+                Get-Demo
+
+                    This command returns demo data.
+
+                Get-Demo | ForEach-Object {
+                    $first = 1
+
+                    $second = 2
+                }
+            """;
+
+        var markdown = AboutTopicMarkdown.Convert("about_X.help", content).Markdown.Replace("\r\n", "\n");
+
+        Assert.Contains("```powershell\nGet-Demo\n```\n\nThis command returns demo data.\n", markdown);
+        Assert.Contains("{\n    $first = 1\n\n    $second = 2\n}\n```", markdown);
+    }
+
+    [Fact]
     public void AboutTopicMarkdown_ClassicHelpAfterASeparatorLine_KeepsItsSections()
     {
         const string content = "---\nTOPIC\n    about_X\n\nSHORT DESCRIPTION\n    One line.\n\nLONG DESCRIPTION\n    More.\n";

@@ -316,6 +316,62 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
     }
 
     [Fact]
+    public void AboutTopic_KeepsCapitalCodeAndRelativeSeeAlsoLinks()
+    {
+        WriteModuleFile(Path.Combine("en-US", "about_Demo.md"), """
+            # about_Demo
+
+            Demo.
+
+            ## Examples
+
+                GET-DATE
+
+            ## Usage
+
+            Text.
+
+            ## See Also
+
+            - [Guide](../guide/)
+            - [How to use it](#usage)
+            - [First](https://example.org/report?id=A)
+            - [First](https://example.org/report?id=a)
+            """);
+
+        Generate();
+        var html = ReadPage("about-demo");
+        var links = Section(html, "see-also");
+
+        Assert.Contains("GET-DATE</code></pre>", html, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"../guide/\">Guide</a>", links, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"#usage-2\">How to use it</a>", links, StringComparison.Ordinal);
+        Assert.Contains("report?id=A\"", links, StringComparison.Ordinal);
+        Assert.Contains("report?id=a\"", links, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExampleMedia_CountsImportedExamplesAfterATitleWithoutCode()
+    {
+        WritePicture("media/list.png", 32, 18);
+        WriteModuleFile(Path.Combine("Examples", "New-Demo.ps1"), "New-Demo -Name One\n");
+        WriteMedia("""
+            { "Media": [
+              { "Command": "New-Demo", "Example": 1, "Src": "media/list.png", "Alt": "By number" },
+              { "Command": "New-Demo", "Example": "1", "Src": "media/list.png", "Alt": "By title" },
+              { "Command": "New-Demo", "Example": 3, "Src": "media/list.png", "Alt": "Imported" }
+            ] }
+            """);
+
+        var result = Generate(fallbackExamples: true);
+
+        Assert.DoesNotContain(result.Warnings, static warning => warning.Contains("examples.media.json", StringComparison.Ordinal));
+        var order = Regex.Matches(Section(ReadPage("new-demo"), "examples"), "<h3 class=\"example-title\">([^<]+)|<pre()|alt=\"([^\"]+)")
+            .Select(static match => match.Groups[1].Value + match.Groups[3].Value);
+        Assert.Equal(new[] { "Overview", "By number", "1", "By title", "", "Imported" }, order);
+    }
+
+    [Fact]
     public void AboutTopic_InTheSimpleTemplate_LinksToFilesAndKeepsSeeAlso()
     {
         WriteModuleFile(Path.Combine("en-US", "about_Other.md"), "# about_Other\n\nAnother topic.\n\n## See Also\n\nGet-Demo\n");
@@ -333,6 +389,7 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
         WriteModuleFile(Path.Combine("en-US", "about_other.md"), "# about_other\n\nAnother topic.\n");
         Generate(relatedLinks: """
             <maml:navigationLink><maml:linkText>[[href:javascript%3Aalert%281%29|Click]]</maml:linkText><maml:uri /></maml:navigationLink>
+            <maml:navigationLink><maml:linkText>[[draft]]</maml:linkText><maml:uri /></maml:navigationLink>
             <maml:navigationLink><maml:linkText>The about_other guide</maml:linkText><maml:uri>https://example.org/guide/about_other</maml:uri></maml:navigationLink>
             """);
 
@@ -340,7 +397,8 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
 
         Assert.Equal(new[]
         {
-            "[href:javascript%3Aalert%281%29|Click]]",
+            "[[href:javascript%3Aalert%281%29|Click]]",
+            "[[draft]]",
             "<a href=\"https://example.org/guide/about_other\" target=\"_blank\" rel=\"noopener\">The about_other guide</a>"
         }, links);
     }
@@ -404,6 +462,10 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
               <command:relatedLinks>{links}</command:relatedLinks>
             </command:command>
             """;
+        const string untitledCode = """
+            <command:example><maml:title>Overview</maml:title><dev:remarks><maml:para>No code yet.</maml:para></dev:remarks></command:example>
+            <command:example><maml:title>1</maml:title><dev:remarks><maml:para>No code either.</maml:para></dev:remarks></command:example>
+            """;
         static string Syntax(string parameter) => $"""
             <command:syntaxItem><command:name>Set-Demo</command:name><command:parameter required="true" position="named"><maml:name>{parameter}</maml:name><command:parameterValue required="true">string</command:parameterValue></command:parameter></command:syntaxItem>
             """;
@@ -416,7 +478,7 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
             <helpItems schema="maml" xmlns="http://msh" xmlns:maml="http://schemas.microsoft.com/maml/2004/10" xmlns:command="http://schemas.microsoft.com/maml/dev/command/2004/10" xmlns:dev="http://schemas.microsoft.com/maml/dev/2004/10">
             {Command("Get-Demo", examples, relatedLinks, description)}
             {Command("Set-Demo", syntax: string.Concat(new[] { "Name", "Path" }.Select(Syntax)))}
-            {Command("New-Demo")}
+            {Command("New-Demo", untitledCode)}
             </helpItems>
             """);
         return WebApiDocsGenerator.Generate(new WebApiDocsOptions

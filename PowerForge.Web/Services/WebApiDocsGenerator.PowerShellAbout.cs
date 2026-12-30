@@ -184,7 +184,8 @@ public static partial class WebApiDocsGenerator
             var text = line.Trim();
             var standsAlone = (index == 0 || string.IsNullOrWhiteSpace(lines[index - 1].Line)) &&
                               (index == lines.Length - 1 || string.IsNullOrWhiteSpace(lines[index + 1].Line));
-            var isTitle = !isCode && standsAlone && text.Count(char.IsLetter) >= 4 && char.IsLetterOrDigit(text[0]) &&
+            var isIndentedCode = line.StartsWith("    ", StringComparison.Ordinal) || line.StartsWith('\t');
+            var isTitle = !isCode && !isIndentedCode && standsAlone && text.Count(char.IsLetter) >= 4 && char.IsLetterOrDigit(text[0]) &&
                           !text.Contains('_', StringComparison.Ordinal) && !text.EndsWith('.') &&
                           AboutTopicMarkdown.IsAllCapsLike(text);
             output.Append(isTitle ? "### " + text.TrimEnd(':') : line.TrimEnd()).Append('\n');
@@ -230,11 +231,11 @@ public static partial class WebApiDocsGenerator
                 links.Add(item);
         }
 
-        links = links.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         return links.Count > 0;
     }
 
-    private static void AppendPowerShellAboutSections(
+    /// <summary>Writes the sections and returns the page id behind each heading name that the topic can link to.</summary>
+    private static IReadOnlyDictionary<string, string> AppendPowerShellAboutSections(
         HtmlFragmentBuilder html,
         ApiTypeModel type,
         Func<string, string> pageUrl,
@@ -256,8 +257,7 @@ public static partial class WebApiDocsGenerator
 
         foreach (var (section, body) in rendered)
         {
-            var linked = AboutFragmentLinkRegex.Replace(body, match =>
-                match.Groups["open"].Value + (anchors.TryGetValue(match.Groups["id"].Value, out var id) ? id : match.Groups["id"].Value));
+            var linked = ResolveAboutFragments(body, anchors);
             html.Line($"<section class=\"about-section\" id=\"{System.Web.HttpUtility.HtmlAttributeEncode(section.Id)}\">");
             using (html.Indent())
             {
@@ -267,7 +267,13 @@ public static partial class WebApiDocsGenerator
             }
             html.Line("</section>");
         }
+
+        return anchors;
     }
+
+    private static string ResolveAboutFragments(string html, IReadOnlyDictionary<string, string> anchors)
+        => AboutFragmentLinkRegex.Replace(html, match =>
+            match.Groups["open"].Value + (anchors.TryGetValue(match.Groups["id"].Value, out var id) ? id : match.Groups["id"].Value));
 
     private static string RenderPowerShellAboutMarkdown(
         string markdown,

@@ -60,7 +60,7 @@ public static partial class WebApiDocsGenerator
             {
                 var item = items[index];
                 var where = $"API docs PowerShell coverage: {PowerShellExampleMediaFileName} entry {index + 1}";
-                var key = string.Join("|", item.Command, item.Example.ToString(), item.Type, item.Src);
+                var key = string.Join("|", item.Command, item.Example.ValueKind, item.Example.ToString(), item.Type, item.Src);
                 if (published.Contains(key))
                     continue;
                 var entryWarnings = new List<string>();
@@ -180,12 +180,12 @@ public static partial class WebApiDocsGenerator
 
         bool IsKind(int index, string kind) => type.Examples[index].Kind.Equals(kind, StringComparison.OrdinalIgnoreCase);
         var indexes = Enumerable.Range(0, type.Examples.Count).ToArray();
-        var starts = indexes.Where(index => IsKind(index, "heading")).ToArray();
+        // Help can title an example without code, and imported or generated ones then follow it.
+        var starts = indexes.Where(index => IsKind(index, "heading") ||
+            (IsKind(index, "code") && type.Examples[index].Origin == ApiExampleOrigins.ImportedScript) ||
+            (IsKind(index, "text") && type.Examples[index].Origin == ApiExampleOrigins.GeneratedFallback)).ToArray();
         if (starts.Length == 0)
-        {
-            bool HasLabel(int index) => index > 0 && IsKind(index - 1, "text") && type.Examples[index - 1].Origin == ApiExampleOrigins.GeneratedFallback;
-            starts = indexes.Where(index => IsKind(index, "code")).Select(index => HasLabel(index) ? index - 1 : index).ToArray();
-        }
+            starts = indexes.Where(index => IsKind(index, "code")).ToArray();
 
         int selected;
         if (example.ValueKind == JsonValueKind.Number)
