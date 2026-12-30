@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace PowerForge.Web;
@@ -30,11 +31,19 @@ public static partial class WebApiDocsGenerator
         var routes = apiDoc.Types.Values
             .GroupBy(static type => type.Slug, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(static group => group.Key, static group => group.First().Name, StringComparer.OrdinalIgnoreCase);
-        var routePrefix = NormalizeApiRoute(baseUrl ?? "/api").TrimEnd('/') + "/";
+        var route = NormalizeApiRoute(baseUrl ?? "/api");
+        string? host = null;
+        if (IsExternal(route))
+        {
+            var address = new Uri(route);
+            host = address.Authority;
+            route = address.AbsolutePath;
+        }
+        var routePrefix = route.TrimEnd('/') + "/";
         foreach (var type in apiDoc.Types.Values.Where(static type => type.SeeAlso.Count > 0))
         {
             var resolved = type.SeeAlso
-                .Select(item => ResolvePowerShellLink(item, names, routes, routePrefix))
+                .Select(item => ResolvePowerShellLink(item, names, routes, host, routePrefix))
                 .Where(item => !item.Equals(type.Name, StringComparison.OrdinalIgnoreCase))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
@@ -47,6 +56,7 @@ public static partial class WebApiDocsGenerator
         string item,
         IReadOnlyDictionary<string, string> names,
         IReadOnlyDictionary<string, string> routes,
+        string? host,
         string routePrefix)
     {
         if (names.TryGetValue(item, out var name))
@@ -59,8 +69,15 @@ public static partial class WebApiDocsGenerator
             return name;
 
         var path = TryDecodeHrefToken(token.Groups["url"].Value);
-        if (Uri.TryCreate(path, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https")
-            path = absolute.AbsolutePath;
+        if (IsExternal(path))
+        {
+            var address = new Uri(path);
+            // The host only tells sites apart when the reference states its own.
+            if (host is not null && !address.Authority.Equals(host, StringComparison.OrdinalIgnoreCase))
+                return item;
+            path = address.AbsolutePath;
+        }
+        path = path.Split('?', '#')[0];
         if (!path.StartsWith(routePrefix, StringComparison.OrdinalIgnoreCase))
             return item;
         return routes.TryGetValue(path[routePrefix.Length..].TrimEnd('/'), out name) ? name : item;
@@ -69,7 +86,9 @@ public static partial class WebApiDocsGenerator
     /// <summary>Builds one related link: a plain name when there is no address, otherwise a labelled link.</summary>
     private static string? BuildPowerShellLink(string? label, string? address)
     {
-        var text = Normalize(label ?? string.Empty).TrimEnd(':').Trim();
+        // Double brackets mark this generator's own link tokens, so help text may not bring any.
+        static string Literal(string value) => Regex.Replace(value, @"\[{2,}", "[", RegexOptions.CultureInvariant, RegexTimeout);
+        var text = Literal(Normalize(label ?? string.Empty)).TrimEnd(':').Trim();
         var url = address?.Trim() ?? string.Empty;
         var isWeb = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto";
         if (isWeb || url.StartsWith('/'))
@@ -84,15 +103,19 @@ public static partial class WebApiDocsGenerator
         foreach (var extension in new[] { ".md", ".markdown", ".help.txt" })
         {
             if (fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                return fileName[..^extension.Length];
+                return Literal(fileName[..^extension.Length]);
         }
         if (AboutHelpNameRegex.IsMatch(url))
             return url;
         return text.Length > 0 ? text : null;
     }
 
-    private static string RenderPowerShellRelatedLink(string item, string baseUrl, IReadOnlyDictionary<string, string> slugMap)
-        => slugMap.TryGetValue(item, out var slug)
-            ? $"<a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(BuildDocsTypeUrl(baseUrl, slug))}\">{System.Web.HttpUtility.HtmlEncode(item)}</a>"
-            : RenderLinkedText(item, baseUrl, slugMap);
+    private static string RenderPowerShellRelatedLink(string item, Func<string, string> pageUrl, IReadOnlyDictionary<string, string> slugMap)
+    {
+        if (slugMap.TryGetValue(item, out var slug))
+            return $"<a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug))}\">{System.Web.HttpUtility.HtmlEncode(item)}</a>";
+
+        var token = HrefTokenRegex.Match(item);
+        return token.Success && token.Length == item.Length ? RenderHrefToken(token) : System.Web.HttpUtility.HtmlEncode(item);
+    }
 }

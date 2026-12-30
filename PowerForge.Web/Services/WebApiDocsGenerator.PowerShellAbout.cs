@@ -6,13 +6,16 @@ namespace PowerForge.Web;
 /// <summary>Generates API documentation artifacts from XML docs.</summary>
 public static partial class WebApiDocsGenerator
 {
-    /// <summary>One headed part of an about topic. The body stays Markdown until the page links are known.</summary>
-    private sealed record ApiTopicSection(string Id, string Title, string Markdown);
+    /// <summary>
+    /// One headed part of an about topic. The body stays Markdown until the page links are known.
+    /// The anchor is what the topic's own links call the heading; the page may need another id for it.
+    /// </summary>
+    private sealed record ApiTopicSection(string Id, string Title, string Markdown, string Anchor);
 
     private sealed record PowerShellAboutContent(string? Summary, IReadOnlyList<ApiTopicSection> Sections, IReadOnlyList<string> SeeAlso);
 
     private static readonly Regex AboutHeadingRegex = new(
-        @"^ {0,3}(?<level>#{1,6})[ \t]+(?<title>.*?)[ \t]*#*[ \t]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
+        @"^ {0,3}(?<level>#{1,6})[ \t]+(?<title>.*?)(?:[ \t]+#+)?[ \t]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
     private static readonly Regex AboutFenceRegex = new(
         @"^ {0,3}(?<fence>`{3,}|~{3,})", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
     private static readonly Regex AboutMarkdownLinkRegex = new(
@@ -34,6 +37,9 @@ public static partial class WebApiDocsGenerator
     private static readonly Regex AboutDocumentLinkRegex = new(
         "(?<open><a\\b[^>]*?\\shref=\")(?<url>[^\"#]+?)\\.(?:md|markdown|help\\.txt)(?<fragment>#[^\"]*)?(?=\")",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
+
+    private static readonly Regex AboutFragmentLinkRegex = new(
+        "(?<open><a\\b[^>]*?\\shref=\"#)(?<id>[^\"]+)(?=\")", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
 
     // Existing links, code blocks and headings keep their text; tags are never searched for command names.
     private static readonly Regex AboutLinkableTextRegex = new(
@@ -89,20 +95,21 @@ public static partial class WebApiDocsGenerator
             var id = baseId;
             for (var suffix = 2; !usedIds.Add(id); suffix++)
                 id = $"{baseId}-{suffix}";
-            sections.Add(new ApiTopicSection(id, label, markdown));
+            sections.Add(new ApiTopicSection(id, label, markdown, Slugify(title.Trim())));
         }
 
         if (summary is null && sections.Count > 0)
         {
             var split = sections[0].Markdown.Split("\n\n", 2, StringSplitOptions.None);
-            var isProse = !AboutFenceRegex.IsMatch(split[0]) && !AboutHeadingRegex.IsMatch(split[0].Split('\n')[0]);
+            var isProse = !split[0].StartsWith("    ", StringComparison.Ordinal) && !split[0].StartsWith('\t') &&
+                          !AboutFenceRegex.IsMatch(split[0]) && !AboutHeadingRegex.IsMatch(split[0].Split('\n')[0]);
             if (isProse)
             {
                 summary = GetAboutPlainText(split[0]);
                 // Without its own short description, the opening paragraph moves up unless that would drop its markup.
                 if (string.Equals(summary, Regex.Replace(split[0], @"\s+", " ", RegexOptions.CultureInvariant, RegexTimeout).Trim(), StringComparison.Ordinal))
                 {
-                    var rest = split.Length > 1 ? split[1].Trim() : string.Empty;
+                    var rest = split.Length > 1 ? split[1].Trim('\n') : string.Empty;
                     if (rest.Length == 0)
                         sections.RemoveAt(0);
                     else
@@ -183,7 +190,8 @@ public static partial class WebApiDocsGenerator
             output.Append(isTitle ? "### " + text.TrimEnd(':') : line.TrimEnd()).Append('\n');
         }
 
-        return output.ToString().Trim('\n', ' ');
+        // Spaces before the first line stay: they can mark indented code.
+        return output.ToString().Trim('\n');
     }
 
     private static string GetAboutPlainText(string markdown)
@@ -229,21 +237,33 @@ public static partial class WebApiDocsGenerator
     private static void AppendPowerShellAboutSections(
         HtmlFragmentBuilder html,
         ApiTypeModel type,
-        string baseUrl,
+        Func<string, string> pageUrl,
         IReadOnlyDictionary<string, string> slugMap)
     {
         var usedIds = new HashSet<string>(type.TopicSections.Select(static section => section.Id), StringComparer.OrdinalIgnoreCase)
         {
             "overview", "see-also", "guides-and-samples", "usage"
         };
+        // Every heading is known before links are written, because a link can point further down the page.
+        var anchors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var rendered = new List<(ApiTopicSection Section, string Html)>();
         foreach (var section in type.TopicSections)
         {
+            if (section.Anchor.Length > 0)
+                anchors.TryAdd(section.Anchor, section.Id);
+            rendered.Add((section, RenderPowerShellAboutMarkdown(section.Markdown, type.Name, pageUrl, slugMap, usedIds, anchors)));
+        }
+
+        foreach (var (section, body) in rendered)
+        {
+            var linked = AboutFragmentLinkRegex.Replace(body, match =>
+                match.Groups["open"].Value + (anchors.TryGetValue(match.Groups["id"].Value, out var id) ? id : match.Groups["id"].Value));
             html.Line($"<section class=\"about-section\" id=\"{System.Web.HttpUtility.HtmlAttributeEncode(section.Id)}\">");
             using (html.Indent())
             {
                 html.Line($"<h2>{System.Web.HttpUtility.HtmlEncode(section.Title)}</h2>");
                 // Raw output: indentation added inside a code block would become part of the code.
-                html.AppendRaw(RenderPowerShellAboutMarkdown(section.Markdown, type.Name, baseUrl, slugMap, usedIds) + Environment.NewLine);
+                html.AppendRaw(linked + Environment.NewLine);
             }
             html.Line("</section>");
         }
@@ -252,9 +272,10 @@ public static partial class WebApiDocsGenerator
     private static string RenderPowerShellAboutMarkdown(
         string markdown,
         string topicName,
-        string baseUrl,
+        Func<string, string> pageUrl,
         IReadOnlyDictionary<string, string> slugMap,
-        ISet<string> usedIds)
+        ISet<string> usedIds,
+        IDictionary<string, string> anchors)
     {
         var html = MarkdownRenderer.RenderToHtml(markdown).Trim();
         // The page is already an article; the renderer's own wrapper would nest a second one.
@@ -266,6 +287,7 @@ public static partial class WebApiDocsGenerator
             var id = match.Groups["id"].Value;
             for (var suffix = 2; !usedIds.Add(id); suffix++)
                 id = $"{match.Groups["id"].Value}-{suffix}";
+            anchors.TryAdd(match.Groups["id"].Value, id);
             return match.Groups["open"].Value + id;
         });
 
@@ -286,9 +308,12 @@ public static partial class WebApiDocsGenerator
 
         html = AboutDocumentLinkRegex.Replace(html, match =>
         {
-            var name = Uri.UnescapeDataString(match.Groups["url"].Value.Split('/')[^1]);
-            return slugMap.TryGetValue(name, out var slug)
-                ? match.Groups["open"].Value + System.Web.HttpUtility.HtmlAttributeEncode(BuildDocsTypeUrl(baseUrl, slug)) + match.Groups["fragment"].Value
+            var url = match.Groups["url"].Value;
+            // Only files next to this topic are pages here; an address elsewhere keeps its target.
+            var isLocal = !url.StartsWith('/') && !url.Contains(':', StringComparison.Ordinal);
+            var name = Uri.UnescapeDataString(url.Split('/')[^1]);
+            return isLocal && slugMap.TryGetValue(name, out var slug)
+                ? match.Groups["open"].Value + System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug)) + match.Groups["fragment"].Value
                 : match.Value;
         });
 
@@ -297,7 +322,7 @@ public static partial class WebApiDocsGenerator
             var name = match.Groups["name"].Value;
             return name.Length == 0 || name.Equals(topicName, StringComparison.OrdinalIgnoreCase) || !slugMap.TryGetValue(name, out var slug)
                 ? match.Value
-                : $"<a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(BuildDocsTypeUrl(baseUrl, slug))}\">{name}</a>";
+                : $"<a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug))}\">{name}</a>";
         });
     }
 }

@@ -310,7 +310,7 @@ internal static partial class AboutTopicMarkdown
                 converted.ShortDescription);
         }
 
-        var sections = ParseSections(lines);
+        var sections = ParseSections(SkipLeadingSeparators(lines));
 
         var topic = ExtractTopicName(sections) ?? NormalizeTopicFromStem(fileStem);
         var shortDesc = ExtractShortDescription(sections);

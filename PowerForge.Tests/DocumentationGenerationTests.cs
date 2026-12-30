@@ -193,6 +193,17 @@ EXAMPLES
     }
 
     [Fact]
+    public void AboutTopicMarkdown_ClassicHelpAfterASeparatorLine_KeepsItsSections()
+    {
+        const string content = "---\nTOPIC\n    about_X\n\nSHORT DESCRIPTION\n    One line.\n\nLONG DESCRIPTION\n    More.\n";
+
+        var res = AboutTopicMarkdown.Convert("about_X.help", content);
+
+        Assert.Equal("One line.", res.ShortDescription);
+        Assert.DoesNotContain("CONTENT", res.Markdown, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void AboutTopicMarkdown_ShortDescriptionOfMarkdownSource_SkipsFrontMatter()
     {
         const string content = "---\ntopic: about_X\nschema: 1.0.0\n---\n# about_X\n\n## Short Description\n\nOne line\nwrapped here.\n\n## Long Description\n\nMore.\n";

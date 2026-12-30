@@ -48,8 +48,10 @@ public static partial class WebApiDocsGenerator
         var commands = apiDoc.Types.Values
             .Where(IsPowerShellCommandType)
             .ToDictionary(static type => type.Name, StringComparer.OrdinalIgnoreCase);
-        // Built module copies carry the same file, so an entry counts once.
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Built module copies carry the same file, so an entry counts once. A copy without its media
+        // does not use the entry up, and its problem is reported only when no copy works.
+        var published = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var problems = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         var placements = new List<(ApiTypeModel Type, int Index, ApiExampleModel Example)>();
         foreach (var file in ResolvePowerShellExampleMediaFiles(inputHelpPath, resolvedHelpPath, manifestPath, options.PowerShellExamplesPath))
         {
@@ -59,22 +61,29 @@ public static partial class WebApiDocsGenerator
                 var item = items[index];
                 var where = $"API docs PowerShell coverage: {PowerShellExampleMediaFileName} entry {index + 1}";
                 var key = string.Join("|", item.Command, item.Example.ToString(), item.Type, item.Src);
-                if (!seen.Add(key))
+                if (published.Contains(key))
                     continue;
+                var entryWarnings = new List<string>();
                 if (string.IsNullOrWhiteSpace(item.Command) || !commands.TryGetValue(item.Command.Trim(), out var type))
                 {
-                    warnings.Add($"{where} names the command '{item.Command}', which the help does not contain.");
+                    problems.TryAdd(key, [$"{where} names the command '{item.Command}', which the help does not contain."]);
                     continue;
                 }
                 if (!TryFindPowerShellExampleEnd(type, item.Example, out var position))
                 {
-                    warnings.Add($"{where} points at example '{item.Example}', which {type.Name} does not have.");
+                    problems.TryAdd(key, [$"{where} points at example '{item.Example}', which {type.Name} does not have."]);
                     continue;
                 }
 
-                var media = BuildPowerShellExampleMedia(item, file, options, where, warnings);
+                var media = BuildPowerShellExampleMedia(item, file, options, where, entryWarnings);
                 if (media is null)
+                {
+                    problems.TryAdd(key, entryWarnings);
                     continue;
+                }
+                published.Add(key);
+                problems.Remove(key);
+                warnings.AddRange(entryWarnings);
                 placements.Add((type, position, new ApiExampleModel
                 {
                     Kind = "media",
@@ -83,6 +92,8 @@ public static partial class WebApiDocsGenerator
                 }));
             }
         }
+
+        warnings.AddRange(problems.Values.SelectMany(static entry => entry));
 
         // Insert from the end so earlier positions stay valid and entries keep the order of the file.
         foreach (var group in placements.GroupBy(static placement => placement.Type))
@@ -157,7 +168,10 @@ public static partial class WebApiDocsGenerator
         }
     }
 
-    /// <summary>Finds where the chosen example ends. Authored examples start at a heading, imported ones at their code.</summary>
+    /// <summary>
+    /// Finds where the chosen example ends. Authored examples start at a heading, generated ones at the label
+    /// above their code and imported ones at their code.
+    /// </summary>
     private static bool TryFindPowerShellExampleEnd(ApiTypeModel type, JsonElement example, out int position)
     {
         position = type.Examples.Count;
@@ -168,7 +182,10 @@ public static partial class WebApiDocsGenerator
         var indexes = Enumerable.Range(0, type.Examples.Count).ToArray();
         var starts = indexes.Where(index => IsKind(index, "heading")).ToArray();
         if (starts.Length == 0)
-            starts = indexes.Where(index => IsKind(index, "code")).ToArray();
+        {
+            bool HasLabel(int index) => index > 0 && IsKind(index - 1, "text") && type.Examples[index - 1].Origin == ApiExampleOrigins.GeneratedFallback;
+            starts = indexes.Where(index => IsKind(index, "code")).Select(index => HasLabel(index) ? index - 1 : index).ToArray();
+        }
 
         int selected;
         if (example.ValueKind == JsonValueKind.Number)
@@ -213,7 +230,7 @@ public static partial class WebApiDocsGenerator
         var isPicture = type is "image" or "story";
         if (isPicture && string.IsNullOrWhiteSpace(item.Alt))
         {
-            warnings.Add($"{where} needs 'alt' text that describes '{source}'.");
+            warnings.Add($"{where} needs 'Alt' text that describes '{source}'.");
             return null;
         }
         if (type == "story" && (GetUrlExtension(item.Poster) != ".png" || !AnimatedImageExtensions.Contains(extension)))
@@ -232,7 +249,7 @@ public static partial class WebApiDocsGenerator
         var posterUrl = string.IsNullOrWhiteSpace(item.Poster)
             ? null
             : PublishPowerShellExampleMedia(item.Poster.Trim(), file, options, RecommendedPowerShellPlaybackPosterMaxBytes, where, warnings, out posterPath);
-        if (type == "story" && posterUrl is null)
+        if (posterUrl is null && !string.IsNullOrWhiteSpace(item.Poster))
             return null;
 
         // Known dimensions keep the page from jumping while pictures load.
@@ -298,7 +315,7 @@ public static partial class WebApiDocsGenerator
         var path = TryResolvePowerShellMediaPath(source, file);
         if (path is null)
         {
-            warnings.Add($"{where} points at '{source}'. Media files must be inside the folder of {PowerShellExampleMediaFileName}.");
+            warnings.Add($"{where} points at '{source}'. Media files must be inside the folder of {PowerShellExampleMediaFileName} and must not go through a symbolic link.");
             return null;
         }
         if (!File.Exists(path))
@@ -326,9 +343,13 @@ public static partial class WebApiDocsGenerator
         {
             var root = Path.GetDirectoryName(Path.GetFullPath(file))!;
             var path = Path.GetFullPath(Path.Combine(root, source.Trim().Replace('/', Path.DirectorySeparatorChar)));
-            return PathContainment.IsRelativeEscape(Path.GetRelativePath(root, path)) ? null : path;
+            if (PathContainment.IsRelativeEscape(Path.GetRelativePath(root, path)))
+                return null;
+            // A link inside the folder could still publish a file from outside it.
+            FileSystemPathSafety.RejectReparsePoints(path, root, "Example media");
+            return path;
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             return null;
         }

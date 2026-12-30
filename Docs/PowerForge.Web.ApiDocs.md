@@ -723,25 +723,25 @@ or under `psExamplesPath`.
 ```json
 {
   "$schema": "https://raw.githubusercontent.com/EvotecIT/PSPublishModule/main/Schemas/powerforge.web.examplesmedia.schema.json",
-  "media": [
-    { "command": "Get-Thing", "example": 1, "src": "media/get-thing.png",
-      "alt": "Three things listed with their state", "caption": "The default view." },
-    { "command": "Export-ThingReport", "example": "Save a report", "src": "media/report.html",
-      "poster": "media/report.png", "title": "Open the sample report" }
+  "Media": [
+    { "Command": "Get-Thing", "Example": 1, "Src": "media/get-thing.png",
+      "Alt": "Three things listed with their state", "Caption": "The default view." },
+    { "Command": "Export-ThingReport", "Example": "Save a report", "Src": "media/report.html",
+      "Poster": "media/report.png", "Title": "Open the sample report" }
   ]
 }
 ```
 
-- `example` is the example's number, starting at 1, or its title. The media follows that
+- `Example` is the example's number, starting at 1, or its title. The media follows that
   example. Without it, the media follows the command's last example. Titles survive reordering.
-- `src` and `poster` are files inside the folder of `examples.media.json`, which are copied
+- `Src` and `Poster` are files inside the folder of `examples.media.json`, which are copied
   into the site, or web addresses, which are used as they are.
-- `type` is only needed when the file name doesn't tell:
+- `Type` is only needed when the file name doesn't tell:
 
-| `type` | Default for | Shows |
+| `Type` | Default for | Shows |
 | --- | --- | --- |
-| `image` | `.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.svg` | the picture; needs `alt` |
-| `story` | `.gif`, `.svg` or `.apng` with a `.png` `poster` | the animation, and the poster for reduced motion and print; needs `alt` |
+| `image` | `.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.svg` | the picture; needs `Alt` |
+| `story` | `.gif`, `.svg` or `.apng` with a `.png` `Poster` | the animation, and the poster for reduced motion and print; needs `Alt` |
 | `video` | `.mp4`, `.webm` | a player |
 | `terminal` | `.cast` | the poster and a link to the recording |
 | `report` | `.html` | the poster and a link that opens the report in a new tab |

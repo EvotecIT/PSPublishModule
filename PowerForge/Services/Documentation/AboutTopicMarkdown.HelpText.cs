@@ -17,6 +17,9 @@ internal static partial class AboutTopicMarkdown
     private static readonly Regex UnderlinePattern = new(
         @"^\s*(?:-{3,}|={3,}|~{3,})\s*$", RegexOptions.CultureInvariant, TextPatternTimeout);
 
+    private static readonly Regex FrontMatterFieldPattern = new(
+        @"^[A-Za-z][\w.-]*(?: [\w.-]+)*\s*:", RegexOptions.CultureInvariant, TextPatternTimeout);
+
     private static readonly Regex ListMarkerPattern = new(
         @"^(?:[-*+]|\d{1,3}[.)])\s+", RegexOptions.CultureInvariant, TextPatternTimeout);
 
@@ -28,12 +31,18 @@ internal static partial class AboutTopicMarkdown
     /// <summary>True when a help text file was written as Markdown, which some modules ship under the classic name.</summary>
     private static bool IsMarkdownSource(IReadOnlyList<string> lines)
     {
-        var first = lines.Select(static line => line.Trim('\uFEFF', ' ', '\t')).FirstOrDefault(static line => line.Length > 0);
-        return first is not null &&
-               (first == "---" ||
-                first.StartsWith("# ", StringComparison.Ordinal) ||
-                first.StartsWith("## ", StringComparison.Ordinal));
+        var text = lines.Select(static line => line.Trim('\uFEFF', ' ', '\t')).Where(static line => line.Length > 0).ToArray();
+        if (text.Length == 0)
+            return false;
+
+        // Classic help can open with a separator line, so front matter needs its fields and closing line.
+        if (text[0] == "---")
+            return text.Length > 2 && FrontMatterFieldPattern.IsMatch(text[1]) && Array.IndexOf(text, "---", 2) > 0;
+        return text[0].StartsWith("# ", StringComparison.Ordinal) || text[0].StartsWith("## ", StringComparison.Ordinal);
     }
+
+    private static List<string> SkipLeadingSeparators(List<string> lines)
+        => lines.SkipWhile(static line => string.IsNullOrWhiteSpace(line) || UnderlinePattern.IsMatch(line)).ToList();
 
     private static bool IsStandardSectionTitle(string title)
         => title.Trim().ToUpperInvariant() is

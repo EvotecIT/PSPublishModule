@@ -104,7 +104,7 @@ public static partial class WebApiDocsGenerator
 
         if (type.TopicSections.Count > 0)
         {
-            AppendPowerShellAboutSections(detailBody, type, baseUrl, slugMap);
+            AppendPowerShellAboutSections(detailBody, type, slug => BuildDocsTypeUrl(baseUrl, slug), slugMap);
         }
         else if (!string.IsNullOrWhiteSpace(type.Remarks))
         {
@@ -178,7 +178,7 @@ public static partial class WebApiDocsGenerator
                     foreach (var item in type.SeeAlso)
                     {
                         var link = type.Kind == "About"
-                            ? RenderPowerShellRelatedLink(item, baseUrl, slugMap)
+                            ? RenderPowerShellRelatedLink(item, slug => BuildDocsTypeUrl(baseUrl, slug), slugMap)
                             : RenderLinkedText(item, baseUrl, slugMap);
                         detailBody.Line($"<li>{link}</li>");
                     }
