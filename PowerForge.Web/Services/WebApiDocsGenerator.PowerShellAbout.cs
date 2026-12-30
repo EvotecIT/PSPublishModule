@@ -8,9 +8,12 @@ public static partial class WebApiDocsGenerator
 {
     /// <summary>
     /// One headed part of an about topic. The body stays Markdown until the page links are known.
-    /// The anchor is what the topic's own links call the heading; the page may need another id for it.
+    /// The source title is the heading as the topic writes it, which its links are named after; the page may need another id.
     /// </summary>
-    private sealed record ApiTopicSection(string Id, string Title, string Markdown, string Anchor);
+    private sealed record ApiTopicSection(string Id, string Title, string Markdown, string SourceTitle);
+
+    /// <summary>The page id behind each heading name that links can use, and the ids of the subheadings in page order.</summary>
+    private sealed record AboutTopicAnchors(IReadOnlyDictionary<string, string> PageIds, IReadOnlyList<string> Subheadings);
 
     private sealed record PowerShellAboutContent(string? Summary, IReadOnlyList<ApiTopicSection> Sections, IReadOnlyList<string> SeeAlso);
 
@@ -95,7 +98,7 @@ public static partial class WebApiDocsGenerator
             var id = baseId;
             for (var suffix = 2; !usedIds.Add(id); suffix++)
                 id = $"{baseId}-{suffix}";
-            sections.Add(new ApiTopicSection(id, label, markdown, GetAboutAnchor(title)));
+            sections.Add(new ApiTopicSection(id, label, markdown, title));
         }
 
         if (summary is null && sections.Count > 0)
@@ -195,9 +198,54 @@ public static partial class WebApiDocsGenerator
         return output.ToString().Trim('\n');
     }
 
-    /// <summary>The id the Markdown renderer gives a heading, which is what links inside the topic use.</summary>
-    private static string GetAboutAnchor(string title)
-        => title.Length == 0 ? string.Empty : AboutHeadingIdRegex.Match(MarkdownRenderer.RenderToHtml("## " + title)).Groups["id"].Value;
+    /// <summary>Prepares every topic for links into it, from its own page and from others.</summary>
+    private static void PrepareAboutTopicAnchors(IReadOnlyList<ApiTypeModel> types)
+    {
+        var topics = new Dictionary<string, AboutTopicAnchors>(StringComparer.OrdinalIgnoreCase);
+        foreach (var type in types.Where(static type => type.Kind == "About"))
+        {
+            topics[type.Slug] = BuildAboutTopicAnchors(type.TopicSections);
+            type.TopicAnchors = topics;
+        }
+    }
+
+    private static AboutTopicAnchors BuildAboutTopicAnchors(IReadOnlyList<ApiTopicSection> sections)
+    {
+        static string[] HeadingIds(string markdown)
+            => AboutHeadingIdRegex.Matches(MarkdownRenderer.RenderToHtml(markdown)).Select(static match => match.Groups["id"].Value).ToArray();
+
+        // Rendered as one document, repeated headings get the numbers that links in the source use.
+        var names = HeadingIds(string.Join("\n\n", sections.Select(static section =>
+            section.SourceTitle.Length == 0 ? section.Markdown : "## " + section.SourceTitle + "\n\n" + section.Markdown)));
+        var usedIds = new HashSet<string>(sections.Select(static section => section.Id), StringComparer.OrdinalIgnoreCase)
+        {
+            "overview", "see-also", "guides-and-samples", "usage"
+        };
+        var pageIds = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var subheadings = new List<string>();
+        var index = 0;
+        void Add(string pageId)
+        {
+            if (index < names.Length)
+                pageIds.TryAdd(names[index++], pageId);
+        }
+
+        foreach (var section in sections)
+        {
+            if (section.SourceTitle.Length > 0)
+                Add(section.Id);
+            foreach (var heading in HeadingIds(section.Markdown))
+            {
+                var id = heading;
+                for (var suffix = 2; !usedIds.Add(id); suffix++)
+                    id = $"{heading}-{suffix}";
+                subheadings.Add(id);
+                Add(id);
+            }
+        }
+
+        return new AboutTopicAnchors(pageIds, subheadings);
+    }
 
     private static string GetAboutPlainText(string markdown)
     {
@@ -245,23 +293,13 @@ public static partial class WebApiDocsGenerator
         Func<string, string> pageUrl,
         IReadOnlyDictionary<string, string> slugMap)
     {
-        var usedIds = new HashSet<string>(type.TopicSections.Select(static section => section.Id), StringComparer.OrdinalIgnoreCase)
-        {
-            "overview", "see-also", "guides-and-samples", "usage"
-        };
-        // Every heading is known before links are written, because a link can point further down the page.
-        var anchors = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var rendered = new List<(ApiTopicSection Section, string Html)>();
+        var anchors = type.TopicAnchors[type.Slug];
+        var subheadings = new Queue<string>(anchors.Subheadings);
         foreach (var section in type.TopicSections)
         {
-            if (section.Anchor.Length > 0)
-                anchors.TryAdd(section.Anchor, section.Id);
-            rendered.Add((section, RenderPowerShellAboutMarkdown(section.Markdown, type.Name, pageUrl, slugMap, usedIds, anchors)));
-        }
-
-        foreach (var (section, body) in rendered)
-        {
-            var linked = ResolveAboutFragments(body, anchors);
+            var linked = ResolveAboutFragments(
+                RenderPowerShellAboutMarkdown(section.Markdown, type, pageUrl, slugMap, subheadings),
+                anchors.PageIds);
             html.Line($"<section class=\"about-section\" id=\"{System.Web.HttpUtility.HtmlAttributeEncode(section.Id)}\">");
             using (html.Indent())
             {
@@ -272,7 +310,7 @@ public static partial class WebApiDocsGenerator
             html.Line("</section>");
         }
 
-        return anchors;
+        return anchors.PageIds;
     }
 
     private static string ResolveAboutFragments(string html, IReadOnlyDictionary<string, string> anchors)
@@ -281,25 +319,17 @@ public static partial class WebApiDocsGenerator
 
     private static string RenderPowerShellAboutMarkdown(
         string markdown,
-        string topicName,
+        ApiTypeModel topic,
         Func<string, string> pageUrl,
         IReadOnlyDictionary<string, string> slugMap,
-        ISet<string> usedIds,
-        IDictionary<string, string> anchors)
+        Queue<string> subheadings)
     {
         var html = MarkdownRenderer.RenderToHtml(markdown).Trim();
         // The page is already an article; the renderer's own wrapper would nest a second one.
         var wrapped = AboutArticleRegex.Match(html);
         if (wrapped.Success)
             html = wrapped.Groups["body"].Value;
-        html = AboutHeadingIdRegex.Replace(html, match =>
-        {
-            var id = match.Groups["id"].Value;
-            for (var suffix = 2; !usedIds.Add(id); suffix++)
-                id = $"{match.Groups["id"].Value}-{suffix}";
-            anchors.TryAdd(match.Groups["id"].Value, id);
-            return match.Groups["open"].Value + id;
-        });
+        html = AboutHeadingIdRegex.Replace(html, match => match.Groups["open"].Value + subheadings.Dequeue());
 
         // Code uses the same markup as command examples, so themes style and copy it the same way.
         html = AboutCodeBlockRegex.Replace(html, match =>
@@ -323,15 +353,18 @@ public static partial class WebApiDocsGenerator
             // Only files next to this topic are pages here; an address elsewhere keeps its target.
             var isLocal = !url.StartsWith('/') && !url.Contains(':', StringComparison.Ordinal);
             var name = Uri.UnescapeDataString(url.Split('/')[^1]);
-            return isLocal && slugMap.TryGetValue(name, out var slug)
-                ? match.Groups["open"].Value + System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug)) + match.Groups["fragment"].Value
-                : match.Value;
+            if (!isLocal || !slugMap.TryGetValue(name, out var slug))
+                return match.Value;
+            var fragment = match.Groups["fragment"].Value;
+            if (fragment.Length > 1 && topic.TopicAnchors.TryGetValue(slug, out var target) && target.PageIds.TryGetValue(fragment[1..], out var id))
+                fragment = "#" + id;
+            return match.Groups["open"].Value + System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug)) + fragment;
         });
 
         return AboutLinkableTextRegex.Replace(html, match =>
         {
             var name = match.Groups["name"].Value;
-            return name.Length == 0 || name.Equals(topicName, StringComparison.OrdinalIgnoreCase) || !slugMap.TryGetValue(name, out var slug)
+            return name.Length == 0 || name.Equals(topic.Name, StringComparison.OrdinalIgnoreCase) || !slugMap.TryGetValue(name, out var slug)
                 ? match.Value
                 : $"<a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug))}\">{name}</a>";
         });

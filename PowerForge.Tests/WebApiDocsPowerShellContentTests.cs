@@ -283,7 +283,7 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
     [Fact]
     public void AboutTopic_KeepsHeadingsCodeAndLinkTargets()
     {
-        WriteModuleFile(Path.Combine("en-US", "about_Other.md"), "# about_Other\n\nAnother topic.\n");
+        WriteModuleFile(Path.Combine("en-US", "about_Other.md"), "# about_Other\n\nAnother topic.\n\n## Import/Export\n\nText.\n\n## Import/Export\n\nMore.\n");
         WriteModuleFile(Path.Combine("en-US", "about_Demo.md"), """
             # about_Demo
 
@@ -293,7 +293,7 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
 
             ## Long Description
 
-            [Jump](#usage), [languages](#c), [moves](#importexport), [manual](https://example.org/manual/about_Other.md#notes), [bad](javascript:alert(1)).
+            [Jump](#usage), [languages](#c), [moves](#importexport), [elsewhere](about_Other.md#importexport-1), [repeated](#importexport-1), [manual](https://example.org/manual/about_Other.md#notes), [bad](javascript:alert(1)).
 
             ### Usage
 
@@ -314,6 +314,10 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
             PS> Get-Demo |
             >> Set-Demo
             ```
+
+            ## Import/Export
+
+            Again.
             """);
 
         Generate();
@@ -322,6 +326,9 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
         Assert.Contains("<h2>C#</h2>", html, StringComparison.Ordinal);
         Assert.Contains("id=\"import-export\"", html, StringComparison.Ordinal);
         Assert.Contains("<a href=\"#import-export\">moves</a>", html, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"#import-export-2\">repeated</a>", html, StringComparison.Ordinal);
+        Assert.Contains("/about-other/#import-export-2\">elsewhere</a>", html, StringComparison.Ordinal);
+        Assert.Contains("id=\"import-export-2\"", ReadPage("about-other"), StringComparison.Ordinal);
         Assert.Contains("PS output\n&gt;&gt; literal marker</code>", html, StringComparison.Ordinal);
         Assert.Contains("Get-Demo |\nSet-Demo</code>", html, StringComparison.Ordinal);
         Assert.Contains("Get-Demo -Name Foo</code></pre>", html, StringComparison.Ordinal);

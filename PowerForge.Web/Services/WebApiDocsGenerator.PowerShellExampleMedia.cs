@@ -128,7 +128,7 @@ public static partial class WebApiDocsGenerator
             }
         }
 
-        return inputs.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        return inputs.Distinct(ApiDocsPathComparer).ToArray();
     }
 
     private static string[] ResolvePowerShellExampleMediaFiles(
@@ -149,7 +149,7 @@ public static partial class WebApiDocsGenerator
         return directories
             .SelectMany(static directory => SafeEnumerateFiles(directory, PowerShellExampleMediaFileName, SearchOption.AllDirectories))
             .Select(Path.GetFullPath)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Distinct(ApiDocsPathComparer)
             .OrderBy(static path => path.Count(static ch => ch is '\\' or '/'))
             .ThenBy(static path => path, StringComparer.OrdinalIgnoreCase)
             .ToArray();

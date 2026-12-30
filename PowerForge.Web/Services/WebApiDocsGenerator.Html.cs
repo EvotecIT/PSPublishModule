@@ -77,6 +77,7 @@ public static partial class WebApiDocsGenerator
         var typesDir = Path.Combine(outputPath, "types");
         Directory.CreateDirectory(typesDir);
         var slugMap = BuildTypeSlugMap(types);
+        PrepareAboutTopicAnchors(types);
         foreach (var type in types)
         {
             var typeTitle = $"{GetTypeDefinitionName(type, qualified: true)} - {options.Title}";
@@ -149,6 +150,7 @@ public static partial class WebApiDocsGenerator
         var sidebarClass = BuildSidebarClass(options.SidebarPosition);
         var overviewHtml = BuildDocsOverview(options, types, baseUrl, typeDisplayNames, suite);
         var slugMap = BuildTypeSlugMap(types);
+        PrepareAboutTopicAnchors(types);
         var typeIndex = BuildTypeIndex(types);
         var derivedMap = BuildDerivedTypeMap(types, typeIndex);
         var indexDescription = BuildApiIndexSeoDescription(options, types.Count);
