@@ -76,6 +76,8 @@ public static partial class WebApiDocsGenerator
 
         var typesDir = Path.Combine(outputPath, "types");
         Directory.CreateDirectory(typesDir);
+        var slugMap = BuildTypeSlugMap(types);
+        PrepareAboutTopicAnchors(types);
         foreach (var type in types)
         {
             var typeTitle = $"{GetTypeDefinitionName(type, qualified: true)} - {options.Title}";
@@ -95,7 +97,7 @@ public static partial class WebApiDocsGenerator
                 ["FOOTER"] = footer,
                 ["BODY_CLASS"] = bodyClass,
                 ["TYPE_SUMMARY"] = BuildSimpleTypeSummaryHtml(type),
-                ["TYPE_REMARKS"] = BuildSimpleTypeRemarksHtml(type),
+                ["TYPE_REMARKS"] = BuildSimpleTypeRemarksHtml(type, slugMap),
                 ["MEMBERS"] = BuildSimpleTypeMemberSections(type, codeLanguage),
                 ["TYPE_SCRIPT"] = prismScripts,
                 ["SECTION_LABEL"] = System.Web.HttpUtility.HtmlEncode(ResolveApiSectionLabel(options))
@@ -148,6 +150,7 @@ public static partial class WebApiDocsGenerator
         var sidebarClass = BuildSidebarClass(options.SidebarPosition);
         var overviewHtml = BuildDocsOverview(options, types, baseUrl, typeDisplayNames, suite);
         var slugMap = BuildTypeSlugMap(types);
+        PrepareAboutTopicAnchors(types);
         var typeIndex = BuildTypeIndex(types);
         var derivedMap = BuildDerivedTypeMap(types, typeIndex);
         var indexDescription = BuildApiIndexSeoDescription(options, types.Count);
@@ -922,12 +925,32 @@ public static partial class WebApiDocsGenerator
         return html.ToString().TrimEnd();
     }
 
-    private static string BuildSimpleTypeRemarksHtml(ApiTypeModel type)
+    private static string BuildSimpleTypeRemarksHtml(ApiTypeModel type, IReadOnlyDictionary<string, string> slugMap)
     {
-        if (type is null || string.IsNullOrWhiteSpace(type.Remarks))
+        var isTopic = type is { Kind: "About" } && (type.TopicSections.Count > 0 || type.SeeAlso.Count > 0);
+        if (type is null || (!isTopic && string.IsNullOrWhiteSpace(type.Remarks)))
             return string.Empty;
 
         var html = new HtmlFragmentBuilder(initialIndent: 4);
+        if (isTopic)
+        {
+            // Pages of the simple template are files beside each other.
+            static string PageUrl(string slug) => slug + ".html";
+            html.Line("<div class=\"pf-api-remarks\">");
+            AppendPowerShellAboutSections(html, type, PageUrl, slugMap);
+            if (type.SeeAlso.Count > 0)
+            {
+                html.Line("<section id=\"see-also\">");
+                html.Line("<h2>See Also</h2>");
+                html.Line("<ul>");
+                foreach (var item in type.SeeAlso)
+                    html.Line($"<li>{RenderAboutRelatedLink(item, type, PageUrl, slugMap)}</li>");
+                html.Line("</ul>");
+                html.Line("</section>");
+            }
+            html.Line("</div>");
+            return html.ToString().TrimEnd();
+        }
         html.Line($"<div class=\"pf-api-remarks\">{System.Web.HttpUtility.HtmlEncode(type.Remarks)}</div>");
         return html.ToString().TrimEnd();
     }

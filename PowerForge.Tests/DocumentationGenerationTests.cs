@@ -152,8 +152,89 @@ EXAMPLES
         var res = AboutTopicMarkdown.Convert("about_Examples.help", content);
         var markdown = res.Markdown.Replace("\r\n", "\n");
 
-        Assert.Contains("```powershell\nif ($items.Count -gt 0) {\n$items | ConvertTo-Json\n}\n```", markdown);
+        Assert.Contains("```powershell\nif ($items.Count -gt 0) {\n    $items | ConvertTo-Json\n}\n```", markdown);
         Assert.Contains("Writes JSON only when items exist.", markdown);
+    }
+
+    [Fact]
+    public void AboutTopicMarkdown_KeepsPlainTextLiteral_AndTermsApartFromTheirText()
+    {
+        const string content = """
+            TOPIC
+                about_Layout
+
+            Short Description
+                Reads *.evtx files from \\server\share.
+
+            LONG DESCRIPTION
+                RequiredModule
+                    Installed when <Name> is missing.
+                ExternalModule
+                    Never installed.
+
+                Mode      Meaning
+                ----      -------
+                Fast      Skips checks
+
+            EXAMPLES
+                # Read one file
+                Get-Thing -Path a.evtx |
+                    Select-Object Id
+            """;
+
+        var res = AboutTopicMarkdown.Convert("about_Layout.help", content);
+        var markdown = res.Markdown.Replace("\r\n", "\n");
+
+        Assert.Equal(@"Reads *.evtx files from \\server\share.", res.ShortDescription);
+        Assert.Contains(@"Reads \*.evtx files from \\\server\share.", markdown);
+        Assert.Contains("RequiredModule\\\nInstalled when \\<Name> is missing.\n\nExternalModule\\\nNever installed.\n", markdown);
+        Assert.Contains("```text\nMode      Meaning\n----      -------\nFast      Skips checks\n```", markdown);
+        Assert.Contains("```powershell\n# Read one file\nGet-Thing -Path a.evtx |\n    Select-Object Id\n```", markdown);
+    }
+
+    [Fact]
+    public void AboutTopicMarkdown_BlankLineEndsCode_UnlessTheScriptIsOpen()
+    {
+        const string content = """
+            TOPIC
+                about_X
+
+            EXAMPLES
+                Get-Demo
+
+                    This command returns demo data.
+
+                Get-Demo | ForEach-Object {
+                    $first = 1
+
+                    $second = 2
+                }
+            """;
+
+        var markdown = AboutTopicMarkdown.Convert("about_X.help", content).Markdown.Replace("\r\n", "\n");
+
+        Assert.Contains("```powershell\nGet-Demo\n```\n\nThis command returns demo data.\n", markdown);
+        Assert.Contains("{\n    $first = 1\n\n    $second = 2\n}\n```", markdown);
+    }
+
+    [Fact]
+    public void AboutTopicMarkdown_ClassicHelpAfterASeparatorLine_KeepsItsSections()
+    {
+        const string content = "---\nTOPIC\n    about_X\n\nSHORT DESCRIPTION\n    One line.\n\nLONG DESCRIPTION\n    More.\n";
+
+        var res = AboutTopicMarkdown.Convert("about_X.help", content);
+
+        Assert.Equal("One line.", res.ShortDescription);
+        Assert.DoesNotContain("CONTENT", res.Markdown, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AboutTopicMarkdown_ShortDescriptionOfMarkdownSource_SkipsFrontMatter()
+    {
+        const string content = "---\ntopic: about_X\nschema: 1.0.0\n---\n# about_X\n\n## Short Description\n\nOne line\nwrapped here.\n\n## Long Description\n\nMore.\n";
+
+        Assert.Equal("One line wrapped here.", AboutTopicMarkdown.ConvertMarkdown("about_X", content).ShortDescription);
+        Assert.Equal("One line wrapped here.", AboutTopicMarkdown.Convert("about_X.help", content).ShortDescription);
     }
 
     [Fact]

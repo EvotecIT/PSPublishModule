@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "powerforge.web.examplesmedia.schema.json",
+  "title": "PowerForge Web PowerShell Example Media",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["Media"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "Media": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["Command", "Src"],
+        "properties": {
+          "Command": { "type": "string", "minLength": 1, "description": "Command whose example the media belongs to." },
+          "Example": {
+            "description": "Example number, starting at 1, or its title. Defaults to the end of the examples.",
+            "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "string", "minLength": 1 }]
+          },
+          "Type": { "enum": ["image", "story", "video", "terminal", "report", "link"], "description": "Only needed when the file name does not tell." },
+          "Src": { "type": "string", "minLength": 1, "description": "File inside this folder, or a web address." },
+          "Poster": { "type": "string", "minLength": 1, "description": "Still picture for a story, video, terminal recording or report." },
+          "Title": { "type": "string", "description": "Link text or player title." },
+          "Alt": { "type": "string", "description": "What the picture shows. Required for images and stories." },
+          "Caption": { "type": "string" }
+        }
+      }
+    }
+  }
+}

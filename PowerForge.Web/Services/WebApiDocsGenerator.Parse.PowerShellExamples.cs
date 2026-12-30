@@ -191,6 +191,21 @@ public static partial class WebApiDocsGenerator
             }
         }
 
+        foreach (var directory in ResolvePowerShellExampleDirectories(inputHelpPath, resolvedHelpPath, manifestPath))
+        {
+            foreach (var file in SafeEnumerateFiles(directory, "*.ps1", SearchOption.AllDirectories))
+                files.Add(file);
+        }
+
+        return files.OrderBy(static f => f, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    /// <summary>Finds the Examples folders that belong to a module, starting from its help and manifest.</summary>
+    private static IEnumerable<string> ResolvePowerShellExampleDirectories(
+        string inputHelpPath,
+        string resolvedHelpPath,
+        string? manifestPath)
+    {
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(inputHelpPath) && Directory.Exists(inputHelpPath))
             roots.Add(Path.GetFullPath(inputHelpPath));
@@ -219,19 +234,13 @@ public static partial class WebApiDocsGenerator
         {
             if (Path.GetFileName(root).Equals("examples", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var file in SafeEnumerateFiles(root, "*.ps1", SearchOption.AllDirectories))
-                    files.Add(file);
+                yield return root;
                 continue;
             }
 
-            foreach (var dir in SafeEnumerateDirectories(root, "Examples", SearchOption.AllDirectories))
-            {
-                foreach (var file in SafeEnumerateFiles(dir, "*.ps1", SearchOption.AllDirectories))
-                    files.Add(file);
-            }
+            foreach (var directory in SafeEnumerateDirectories(root, "Examples", SearchOption.AllDirectories))
+                yield return directory;
         }
-
-        return files.OrderBy(static f => f, StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     private static bool ShouldProbePowerShellHelpParentDirectory(string helpDirectory)

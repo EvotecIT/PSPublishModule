@@ -137,7 +137,7 @@ public static partial class WebApiDocsGenerator
                 using (body.Indent())
                 {
                     foreach (var item in type.SeeAlso)
-                        body.Line($"<li>{RenderLinkedText(item, baseUrl, slugMap)}</li>");
+                        body.Line($"<li>{RenderPowerShellRelatedLink(item, slug => BuildDocsTypeUrl(baseUrl, slug), slugMap)}</li>");
                 }
                 body.Line("</ul>");
             }

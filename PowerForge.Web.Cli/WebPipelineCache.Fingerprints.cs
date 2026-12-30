@@ -167,6 +167,10 @@ internal static partial class WebPipelineCache
                         GetString(step, "powerShellCommandMetadataPath") ?? GetString(step, "powershell-command-metadata-path"));
                     foreach (var input in WebApiDocsGenerator.DiscoverPowerShellIndexInputs(helpPath, manifestPath, metadataPath))
                         yield return input;
+                    var examplesPath = ResolvePath(baseDir, GetString(step, "psExamplesPath") ?? GetString(step, "ps-examples-path") ??
+                        GetString(step, "powerShellExamplesPath") ?? GetString(step, "powershell-examples-path"));
+                    foreach (var input in WebApiDocsGenerator.DiscoverPowerShellExampleMediaInputs(helpPath, manifestPath, examplesPath))
+                        yield return input;
                 }
             }
         }
