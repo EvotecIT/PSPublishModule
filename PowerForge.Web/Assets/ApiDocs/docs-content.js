@@ -45,9 +45,9 @@
     }
 
     // A link to something the choice hides shows everything again.
-    function revealTarget() {
+    function revealTarget(hash) {
       var id = '';
-      try { id = decodeURIComponent(location.hash.slice(1)); } catch (error) { return; }
+      try { id = decodeURIComponent(hash.slice(1)); } catch (error) { return; }
       var target = id && document.getElementById(id);
       if (!target || !target.closest('[data-parameter-set][hidden],[data-parameter-sets][hidden]')) return;
       select.value = '';
@@ -62,7 +62,12 @@
       list.tabIndex = -1;
       list.focus({ preventScroll: true });
     });
-    window.addEventListener('hashchange', revealTarget);
+    window.addEventListener('hashchange', function() { revealTarget(location.hash); });
+    // Following a link to the current address changes nothing, so there is no hashchange.
+    document.addEventListener('click', function(event) {
+      var link = event.target.closest && event.target.closest('a[href*="#"]');
+      if (link && link.hash === location.hash && link.href === location.href) revealTarget(link.hash);
+    });
   }
 
   // Copy buttons. A theme that adds its own keeps it, whenever its script runs.
@@ -79,7 +84,8 @@
         if (anchor.querySelector(foreign)) return true;
       }
       return [anchor.previousElementSibling, anchor.nextElementSibling].some(function(node) {
-        return node && node.matches(foreign);
+        if (!node || node.matches('.example-media')) return false;
+        return node.matches(foreign) || (!node.querySelector('pre') && node.querySelector(foreign) !== null);
       });
     }
 

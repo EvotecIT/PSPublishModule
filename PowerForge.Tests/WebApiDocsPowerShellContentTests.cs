@@ -462,6 +462,17 @@ public sealed class WebApiDocsPowerShellContentTests : IDisposable
     }
 
     [Fact]
+    public void TerminalRecording_WithABlankTitle_Plays()
+    {
+        WriteModuleFile("Examples/run.cast", "{\"version\":2,\"width\":20,\"height\":4,\"title\":\"\"}\n[0,\"o\",\"done\"]\n");
+        WriteMedia("""{ "Media": [ { "Command": "Get-Demo", "Src": "run.cast" } ] }""");
+
+        Generate();
+
+        Assert.Contains("data-cm-recording=", ReadPage("get-demo"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TerminalRecording_ThatCannotBeRead_IsReportedAndLinked()
     {
         WriteModuleFile("Examples/run.cast", """{"version":1}""");

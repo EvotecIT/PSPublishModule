@@ -38,7 +38,7 @@ public static partial class WebApiDocsGenerator
             try
             {
                 var recording = SessionRecording.Read(staged);
-                var title = new[] { media.Alt, media.Title, recording.Title }.First(static text => !string.IsNullOrWhiteSpace(text));
+                var title = new[] { media.Alt, media.Title, recording.Title }.FirstOrDefault(static text => !string.IsNullOrWhiteSpace(text)) ?? "Terminal recording";
                 var data = recording.ToPlayerData(new RecordingExportOptions { Title = title });
                 File.WriteAllText(staged + ".json", data, new UTF8Encoding(false));
                 media.RecordingStart = FindPlayerTimes(data).FirstText;
