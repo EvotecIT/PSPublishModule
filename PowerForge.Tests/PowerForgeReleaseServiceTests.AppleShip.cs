@@ -461,8 +461,12 @@ public sealed partial class PowerForgeReleaseServiceTests
         }
     }
 
-    [Fact]
-    public void Execute_AppleShipRelease_RunsStoreStepsOnlyForExplicitAppStoreTargets()
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, null)]
+    [InlineData(true, ApplePlatform.iOS)]
+    [InlineData(true, ApplePlatform.macOS)]
+    public void Execute_AppleShipRelease_RunsStoreStepsOnlyForExplicitAppStoreTargets(bool wait, ApplePlatform? rejected)
     {
         var root = CreateSandbox();
         try
@@ -476,7 +480,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             spec.AppleApps.Automation.MinimumFreeSpaceGB = 0;
             spec.AppleApps.Automation.CleanupBeforeArchive = false;
             spec.AppleApps.Automation.CleanupAfterProcessing = false;
-            spec.AppleApps.Automation.WaitForProcessing = false;
+            spec.AppleApps.Automation.WaitForProcessing = wait;
             spec.AppleApps.Apps =
             [
                 spec.AppleApps.Apps.Single(),
@@ -499,7 +503,10 @@ public sealed partial class PowerForgeReleaseServiceTests
             var submitted = new List<ApplePlatform>();
             var uploadCompleted = false;
             var service = CreateAppleAutomationService(
-                request => CreateReleaseState(request, uploadCompleted ? "VALID" : null),
+                request => CreateReleaseState(request, uploadCompleted
+                    ? request.Platforms.Single() == rejected ? "INVALID" : "VALID"
+                    : null),
+                delay: _ => throw new InvalidOperationException("Processing wait started before both uploads."),
                 archiveAppleApp: request =>
                 {
                     archived.Add(request.Scheme!);
@@ -554,6 +561,21 @@ public sealed partial class PowerForgeReleaseServiceTests
                 AppleExpectedPlanSha256 = planned.AppleReceipt!.PlanSha256,
                 AppleActionConfirmed = true
             });
+
+            if (rejected.HasValue)
+            {
+                Assert.False(execution.Success);
+                Assert.Empty(prepared);
+                Assert.Empty(submitted);
+                Assert.Equal(2, uploaded.Count);
+                Assert.All(execution.AppleReceipt!.Targets, target =>
+                {
+                    Assert.True(target.UploadPerformed);
+                    Assert.DoesNotContain("notAttempted", target.SkippedSteps);
+                    if (target.Platform != rejected) Assert.Contains("delivery", target.SkippedSteps);
+                });
+                return;
+            }
 
             Assert.True(execution.Success, execution.ErrorMessage);
             Assert.Equal(2, archived.Count);

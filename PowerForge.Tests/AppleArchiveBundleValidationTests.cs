@@ -39,6 +39,46 @@ public sealed class AppleArchiveBundleValidationTests
     public Task UploadArchiveAsync_blocks_invalid_signed_bundle_evidence_before_export(string defect, string expected)
         => AssertRejectedBeforeExportAsync(defect, expected);
 
+    [Theory]
+    [InlineData(false, "Ask about Siri.", true)]
+    [InlineData(true, "SIRI reads the answer.", true)]
+    [InlineData(false, "Find Sirius.", false)]
+    public async Task UploadArchiveAsync_checks_compiled_intent_descriptions(bool mac, string description, bool blocked)
+    {
+        using var fixture = new Fixture(mac);
+        var request = fixture.Request();
+        var bundle = Path.Combine(request.ArchivePath, "Products", "Applications", "Example.app");
+        var resources = mac ? Path.Combine(bundle, "Contents", "Resources") : Path.Combine(bundle, "PlugIns", "Widget.appex");
+        var directory = Directory.CreateDirectory(Path.Combine(resources, "Metadata.appintents"));
+        File.WriteAllText(Path.Combine(directory.FullName, "extract.actionsdata"),
+            System.Text.Json.JsonSerializer.Serialize(new
+            {
+                actions = new { Ask = new { title = "Siri", descriptionMetadata = new { descriptionText = new { key = description } } } }
+            }));
+        var runner = new InspectionRunner { Universal = mac };
+        var service = new AppleAppArchiveService(runner);
+        if (!blocked)
+        {
+            Assert.True((await service.UploadArchiveAsync(request)).Succeeded);
+            Assert.Equal(1, runner.Exports);
+            return;
+        }
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.UploadArchiveAsync(request));
+        Assert.Contains("Ask", error.Message);
+        Assert.Equal(0, runner.Exports);
+        Assert.Contains(AppleReleaseFailureClassifier.Classify(error.Message), d => d.Code == "APPLE_INVALID_INTENT_DESCRIPTION");
+    }
+
+    [Fact]
+    public void Classify_recognizes_an_Apple_rejection_after_processing()
+    {
+        var diagnostic = Assert.Single(AppleReleaseFailureClassifier.Classify(
+            "App Store Connect rejected uploaded build 2.6 (38) in build-upload state 'FAILED'. [90626] Invalid Siri Support. App Intent description cannot contain Siri"));
+        Assert.Equal("APPLE_INVALID_INTENT_DESCRIPTION", diagnostic.Code);
+        Assert.False(diagnostic.Retryable);
+    }
+
     [UnixSourcePathFact]
     public Task UploadArchiveAsync_rejects_resource_links_outside_the_signed_app()
         => AssertRejectedBeforeExportAsync("external-link", "must remain inside");
