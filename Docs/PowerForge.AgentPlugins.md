@@ -32,6 +32,18 @@ The root may also contain `resources`, `references`, `CHANGELOG.md`, `LICENSE.md
 
 The portable manifest targets the published [Agent Plugins 1.0.0 schema](https://agent-plugins.org/schemas/1.0.0/plugin.schema.json). Component discovery uses fixed `skills/` and `mcp.json` locations. The compatibility profile requires an author name when `author` is present and absolute HTTP(S) URLs for homepage, repository, and author URL. `extensions.com.openai` may supply client metadata, but cannot override canonical fields or component locations. Other extension namespaces remain opaque.
 
+Codex starts a plugin's STDIO server with a reduced environment and passes on only the host variables the server names. The portable MCP schema has no field for them, so list them per server in `extensions.com.openai.mcpEnvironmentVariables`:
+
+```json
+"extensions": {
+  "com.openai": {
+    "mcpEnvironmentVariables": { "documents": ["DOCUMENTS_ROOT"] }
+  }
+}
+```
+
+PowerForge writes them as `env_vars` in `.mcp.json` and `.codex-plugin/mcp.json`. Only the names are packaged, never values. Claude ignores the field and passes its own environment to the server.
+
 The MCP profile supports STDIO, Streamable HTTP, and SSE. Remote endpoints require HTTPS outside loopback, prohibit fragments/embedded credentials, and validate HTTP field syntax and case-insensitive header uniqueness. Compatibility configuration translates `streamable-http` to native `http`, plugin-relative executables to client-root paths, and `${PLUGIN_ROOT}` in STDIO arguments/environment to each client's root variable. It rejects explicit `cwd` and `${PLUGIN_DATA}` because this compatibility profile cannot preserve their semantics across both clients. Bare commands must be single executable tokens available on the client host. Plugin-relative commands use forward slashes. Server identifiers must be non-empty. Environment variable names must be unique ignoring case, cannot override reserved plugin variables, and must be valid for Windows and Unix process environments.
 
 ## Consumer validation and publication

@@ -105,6 +105,41 @@ public sealed class AgentPluginPackageServiceTests : IDisposable
     }
 
     [Fact]
+    public void DeclaredHostEnvironmentVariablesReachTheServerConfigurationOnly()
+    {
+        WriteManifestWithEnvironmentVariables("""{"documents":["DOCUMENTS_ROOT"]}""");
+        var service = new AgentPluginPackageService();
+        service.SyncCompatibility(Source);
+        service.Validate(Source);
+        foreach (var name in new[] { ".mcp.json", ".codex-plugin/mcp.json" })
+        {
+            using var mcp = JsonDocument.Parse(File.ReadAllText(Path.Combine(Source, name)));
+            var variables = mcp.RootElement.GetProperty("mcpServers").GetProperty("documents").GetProperty("env_vars");
+            Assert.Equal("DOCUMENTS_ROOT", Assert.Single(variables.EnumerateArray()).GetString());
+        }
+        using var codex = JsonDocument.Parse(File.ReadAllText(Path.Combine(Source, ".codex-plugin", "plugin.json")));
+        Assert.False(codex.RootElement.TryGetProperty("mcpEnvironmentVariables", out _));
+        Assert.True(codex.RootElement.TryGetProperty("interface", out _));
+    }
+
+    [Theory]
+    [InlineData("""{"missing":["DOCUMENTS_ROOT"]}""")]
+    [InlineData("""{"documents":[]}""")]
+    [InlineData("""{"documents":"DOCUMENTS_ROOT"}""")]
+    [InlineData("""{"documents":["DOCUMENTS_ROOT=/tmp"]}""")]
+    [InlineData("""{"documents":["PLUGIN_ROOT"]}""")]
+    public void InvalidHostEnvironmentVariablesAreRejected(string declared)
+    {
+        WriteManifestWithEnvironmentVariables(declared);
+        Assert.Throws<InvalidDataException>(() => new AgentPluginPackageService().SyncCompatibility(Source));
+    }
+
+    private void WriteManifestWithEnvironmentVariables(string declared) =>
+        File.WriteAllText(Path.Combine(Source, "plugin.json"),
+            """{"$schema":"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json","name":"sample-documents","version":"1.2.3","description":"Document tools","extensions":{"com.openai":{"interface":{"displayName":"Documents"},"mcpEnvironmentVariables":"""
+            + declared + "}}}");
+
+    [Fact]
     public void ValidateRejectsStaleCompatibilityAndSyncRemovesRetiredMcp()
     {
         var service = new AgentPluginPackageService();

@@ -6,6 +6,36 @@ namespace PowerForge;
 
 public sealed partial class AgentPluginPackageService
 {
+    private const string McpEnvironmentVariablesField = "mcpEnvironmentVariables";
+
+    /// <summary>
+    /// The host environment variables each STDIO server needs, by server name. Codex starts servers with a reduced
+    /// environment and passes on only the variables a server names, which the portable MCP schema has no field for.
+    /// </summary>
+    private static IReadOnlyDictionary<string, string[]> ReadMcpEnvironmentVariables(JsonElement manifest, JsonElement? mcp)
+    {
+        var result = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (!manifest.TryGetProperty("extensions", out var extensions) || !extensions.TryGetProperty("com.openai", out var openai)
+            || !openai.TryGetProperty(McpEnvironmentVariablesField, out var declared)) return result;
+        RequireObject(declared, McpEnvironmentVariablesField);
+        foreach (var server in declared.EnumerateObject())
+        {
+            if (mcp is null || !mcp.Value.GetProperty("mcpServers").TryGetProperty(server.Name, out var configuration) || RequiredString(configuration, "type") != "stdio")
+                throw new InvalidDataException(McpEnvironmentVariablesField + " names no STDIO server in mcp.json: " + server.Name);
+            OptionalStringArray(declared, server.Name);
+            var names = server.Value.EnumerateArray().Select(value => value.GetString()!).ToArray();
+            if (names.Length == 0 || names.Distinct(StringComparer.OrdinalIgnoreCase).Count() != names.Length)
+                throw new InvalidDataException("Expected unique environment variable names for MCP server: " + server.Name);
+            foreach (var name in names)
+                if (!Regex.IsMatch(name, "^[A-Za-z_][A-Za-z0-9_]*\\z")
+                    || name.Equals("PLUGIN_ROOT", StringComparison.OrdinalIgnoreCase) || name.Equals("PLUGIN_DATA", StringComparison.OrdinalIgnoreCase)
+                    || (configuration.TryGetProperty("env", out var env) && env.EnumerateObject().Any(entry => entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase))))
+                    throw new InvalidDataException("Invalid, reserved or already set MCP environment variable: " + name);
+            result.Add(server.Name, names);
+        }
+        return result;
+    }
+
     private static void ValidateMcp(JsonElement configuration, string root)
     {
         RequireFields(configuration, new[] { "$schema", "mcpServers" });
@@ -86,7 +116,7 @@ public sealed partial class AgentPluginPackageService
         return IPAddress.IsLoopback(address);
     }
 
-    private static byte[] GenerateLegacyMcp(JsonElement mcp, string rootVariable) => WriteJson(writer =>
+    private static byte[] GenerateLegacyMcp(JsonElement mcp, string rootVariable, IReadOnlyDictionary<string, string[]> environmentVariables) => WriteJson(writer =>
     {
         writer.WriteStartObject();
         writer.WriteStartObject("mcpServers");
@@ -113,6 +143,12 @@ public sealed partial class AgentPluginPackageService
                     writer.WriteEndObject();
                 }
                 else property.Value.WriteTo(writer);
+            }
+            if (environmentVariables.TryGetValue(server.Name, out var names))
+            {
+                writer.WriteStartArray("env_vars");
+                foreach (var name in names) writer.WriteStringValue(name);
+                writer.WriteEndArray();
             }
             writer.WriteEndObject();
         }
