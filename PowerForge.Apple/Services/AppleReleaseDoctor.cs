@@ -167,7 +167,16 @@ internal static class AppleReleaseDoctor
         string projectEvidence,
         List<PowerForgeAppleReleaseDiagnostic> diagnostics)
     {
-        if (app.DistributionRoute == AppleDistributionRoute.AppStore && !state.ReviewDetailsConfigured)
+        if (app.DistributionRoute == AppleDistributionRoute.AppStore &&
+            string.IsNullOrWhiteSpace(state.VersionId) && !state.ReviewDetailsExist && !state.ReviewDetailsConfigured)
+        {
+            diagnostics.Add(Info(
+                "review",
+                "APPLE_REVIEW_DETAILS_PENDING_VERSION",
+                $"No App Store version is available to check review details for '{app.Name}'.",
+                "Create the draft and verify its App Review details before submission."));
+        }
+        else if (app.DistributionRoute == AppleDistributionRoute.AppStore && !state.ReviewDetailsConfigured)
         {
             var reason = !state.ReviewDetailsExist
                 ? "the App Review Details resource is missing"

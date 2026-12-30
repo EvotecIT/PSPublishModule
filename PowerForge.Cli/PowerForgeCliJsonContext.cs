@@ -132,6 +132,7 @@ namespace PowerForge.Cli;
 [JsonSerializable(typeof(AppStoreConnectReviewDetailsCopyResult))]
 [JsonSerializable(typeof(AppStoreConnectReviewNotesSpec))]
 [JsonSerializable(typeof(AppStoreConnectReviewNotesPlan))]
+[JsonSerializable(typeof(AppleReleaseBrief))]
 [JsonSerializable(typeof(AppleReleaseCliPlanSummary))]
 [JsonSerializable(typeof(AppleLocalDeploymentCliResult))]
 [JsonSerializable(typeof(PowerForgeWingetManifestArtifact))]

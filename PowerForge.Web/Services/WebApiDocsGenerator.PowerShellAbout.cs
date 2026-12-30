@@ -286,8 +286,8 @@ public static partial class WebApiDocsGenerator
         return links.Count > 0;
     }
 
-    /// <summary>Writes the sections and returns the page id behind each heading name that the topic can link to.</summary>
-    private static IReadOnlyDictionary<string, string> AppendPowerShellAboutSections(
+    /// <summary>Writes the sections of an about topic.</summary>
+    private static void AppendPowerShellAboutSections(
         HtmlFragmentBuilder html,
         ApiTypeModel type,
         Func<string, string> pageUrl,
@@ -309,8 +309,6 @@ public static partial class WebApiDocsGenerator
             }
             html.Line("</section>");
         }
-
-        return anchors.PageIds;
     }
 
     private static string ResolveAboutFragments(string html, IReadOnlyDictionary<string, string> anchors)
@@ -347,7 +345,31 @@ public static partial class WebApiDocsGenerator
             return block.ToString().Trim();
         });
 
-        html = AboutDocumentLinkRegex.Replace(html, match =>
+        html = ResolveAboutDocumentLinks(html, topic, pageUrl, slugMap);
+
+        return AboutLinkableTextRegex.Replace(html, match =>
+        {
+            var name = match.Groups["name"].Value;
+            return name.Length == 0 || name.Equals(topic.Name, StringComparison.OrdinalIgnoreCase) || !slugMap.TryGetValue(name, out var slug)
+                ? match.Value
+                : $"<a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug))}\">{name}</a>";
+        });
+    }
+
+    /// <summary>A See Also entry of a topic, with links to files and headings opening their pages here.</summary>
+    private static string RenderAboutRelatedLink(string item, ApiTypeModel topic, Func<string, string> pageUrl, IReadOnlyDictionary<string, string> slugMap)
+    {
+        var html = ResolveAboutDocumentLinks(RenderPowerShellRelatedLink(item, pageUrl, slugMap), topic, pageUrl, slugMap);
+        return topic.TopicAnchors.TryGetValue(topic.Slug, out var anchors) ? ResolveAboutFragments(html, anchors.PageIds) : html;
+    }
+
+    /// <summary>Links to the source file of another topic open its page, at the heading they name.</summary>
+    private static string ResolveAboutDocumentLinks(
+        string html,
+        ApiTypeModel topic,
+        Func<string, string> pageUrl,
+        IReadOnlyDictionary<string, string> slugMap)
+        => AboutDocumentLinkRegex.Replace(html, match =>
         {
             var url = match.Groups["url"].Value;
             // Only files next to this topic are pages here; an address elsewhere keeps its target.
@@ -360,13 +382,4 @@ public static partial class WebApiDocsGenerator
                 fragment = "#" + id;
             return match.Groups["open"].Value + System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug)) + fragment;
         });
-
-        return AboutLinkableTextRegex.Replace(html, match =>
-        {
-            var name = match.Groups["name"].Value;
-            return name.Length == 0 || name.Equals(topic.Name, StringComparison.OrdinalIgnoreCase) || !slugMap.TryGetValue(name, out var slug)
-                ? match.Value
-                : $"<a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(pageUrl(slug))}\">{name}</a>";
-        });
-    }
 }

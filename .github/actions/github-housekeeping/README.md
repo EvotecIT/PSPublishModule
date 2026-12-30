@@ -23,11 +23,10 @@ jobs:
     uses: EvotecIT/PSPublishModule/.github/workflows/powerforge-github-housekeeping.yml@main
     with:
       config-path: ./.powerforge/github-housekeeping.json
-      powerforge-ref: main
     secrets: inherit
 ```
 
-For immutable pinning, use the same PSPublishModule commit SHA for both the reusable workflow ref and `powerforge-ref`.
+For immutable pinning, put a PSPublishModule commit SHA in `uses:`. The housekeeping action runs from that same commit, so Dependabot can update it. Set `powerforge-ref` only to run a different version.
 
 The reusable workflow uploads the generated JSON and Markdown reports as an artifact by default.
 Set `upload_reports: false` under the reusable workflow's `with` block to use the job summary without uploading a report artifact. This lets housekeeping run when GitHub Actions artifact storage is full.

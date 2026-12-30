@@ -523,6 +523,20 @@ powerforge apple-release Ship --config powerforge.release.json --apple-version 1
   --confirm-apple-action --summary --output json
 ```
 
+With receipt writing and processing waits enabled, a multi-platform Ship
+through App Store Connect starts the next archive while Apple processes the
+previous upload. Xcode still archives and signs one target at a time. PowerForge
+saves upload checkpoints and waits for every selected build to be valid before
+starting distribution or review. This also applies when a retry reuses one
+verified upload and archives the other platform. A failed second archive can
+leave the first upload on Apple. Keep the receipt and follow the recovery
+instructions before retrying.
+
+App Store archive validation checks compiled App Intent description keys for
+the word `Siri` (Apple error 90626), including embedded extensions. It ignores
+ordinary interface text and shortcut phrases. This check recognizes Xcode's
+JSON action metadata and cannot verify separate translations or other encodings.
+
 The same command supports iOS-only, Mac-only, or both platforms in TestFlight.
 Supply the exact checked-in version and add `--apple-adopt-existing-build` on
 both calls when the intended builds are already valid on Apple. Ship checks for
@@ -1003,9 +1017,9 @@ verify completed captures. The approval deadline still applies to pending
 captures. Keep the completed release receipts and approved screenshot manifests
 for recovery.
 
-Callers must pass 40-character commit SHAs for `powerforge_ref` and release
-`source_ref`; the workflows reject branches and tags and verify both checked-out
-commits. Mutating reusable jobs select protected environments and require explicitly
+Except for the monitor, callers must pass a 40-character commit SHA for
+`powerforge_ref`, and all of them need one for release `source_ref`; the workflows
+reject branches and tags and verify both checked-out commits. Mutating reusable jobs select protected environments and require explicitly
 supplied App Store Connect credentials. The monitor is intentionally different: its
 read-only Doctor action uses only the fixed private profile on the self-hosted Mac and
 never copies that credential tuple into GitHub secrets, inputs, outputs, artifacts, or
@@ -1046,6 +1060,15 @@ Invoke-PowerForgeRelease `
     -AppleAction SubmitAppReview `
     -ConfirmAppleAction
 ```
+
+For a shorter response, run
+`powerforge apple-release Status --config powerforge.release.json --brief --output json`.
+Use the same output flags for Ship. Plans retain the approval summary.
+Executions return target versions, build and review states, diagnostic codes,
+next actions and receipt paths under `result`. The pinned launcher sends build
+messages and source revisions to standard error. Keep standard output separate
+when parsing JSON. Use the full saved receipt for recovery and detailed evidence.
+Existing `--summary` callers keep their output format.
 
 The receipt is the handoff between people, CI, and agents. It records the target,
 version/build, processing and review states, selected-build state, performed/skipped
@@ -1256,8 +1279,10 @@ permission-restricted `~/.appstoreconnect/env`; optional `ASC_*` compatibility e
 must be exact references to their canonical values. It requires the `.p8` file to remain inside
 that same private directory, validates an unencrypted PKCS#8 PEM shape, and keeps all
 values process-local. It accepts only the exact default-branch commit that invoked the
-workflow and executes only a `powerforge_ref` already merged into PSPublishModule's
-default branch, then retains the compact receipt and maintains one stable GitHub
+workflow. It builds PowerForge from the commit the workflow is pinned to, so one
+version in `uses:` is enough and Dependabot can update it; pass `powerforge_ref` only
+to build a different commit. Either one must already be merged into PSPublishModule's
+default branch. The run then retains the compact receipt and maintains one stable GitHub
 incident. The default `continuous` readiness policy keeps release-timing attestations
 (review contact/demo details, age rating, price, and territory availability) in the
 retained receipt without making an ordinary scheduled health run fail. Pass

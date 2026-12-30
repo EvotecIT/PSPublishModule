@@ -235,6 +235,14 @@ internal sealed partial class AppleReleaseCoordinator
             }
         }
 
+        // A journaled multi-platform Ship can use Apple's processing time to archive
+        // the next platform. Keep Xcode serial and preserve the existing resume path.
+        var pipelineUploads = plan.Action == PowerForgeAppleReleaseAction.Ship &&
+                              plan.Upload && !plan.Rehearse && plan.Automation.WaitForProcessing &&
+                              plan.Automation.WriteReceipt && releaseApps.Length > 1 &&
+                              releaseApps.All(UsesAppStoreConnect);
+        var delivered = pipelineUploads ? new HashSet<PowerForgeAppleAppReleaseTargetPlan>() : null;
+
         foreach (var app in releaseApps)
         {
             var result = resultsByApp[app];
@@ -311,7 +319,7 @@ internal sealed partial class AppleReleaseCoordinator
                         result.Success = false;
                         result.ErrorMessage = AppleToolFailureFormatter.Format(archive.ProcessResult, AppleToolCredentials(plan),
                             $"xcodebuild archive failed for '{app.Name}' with exit code {archive.ProcessResult.ExitCode}.");
-                        return CompleteAppleExecutionFailure(plan, resultsByApp, app);
+                        return CompleteAppleExecutionFailure(plan, resultsByApp, app, delivered);
                     }
 
                     var publishedArchiveSha256 = archiveBuildSnapshot!.Publish(app.ArchivePath, archive.ArchiveSha256);
@@ -451,7 +459,7 @@ internal sealed partial class AppleReleaseCoordinator
                     result.Success = false;
                     result.ErrorMessage = AppleToolFailureFormatter.Format(upload.ProcessResult, AppleToolCredentials(plan),
                         $"xcodebuild exportArchive {(direct ? "Developer ID export" : "upload")} failed for '{app.Name}' with exit code {upload.ProcessResult.ExitCode}.");
-                    return CompleteAppleExecutionFailure(plan, resultsByApp, app);
+                    return CompleteAppleExecutionFailure(plan, resultsByApp, app, delivered);
                 }
                 VerifyAppleArchiveUnchangedAfterUpload(app, result);
 
@@ -484,15 +492,45 @@ internal sealed partial class AppleReleaseCoordinator
                     }
                     directExportSnapshot.CommitPublication();
                 }
-                else
+                else if (!pipelineUploads && IsUploadExecution(plan) &&
+                         plan.Automation.WaitForProcessing && UsesAppStoreConnect(app))
                 {
-                    if (IsUploadExecution(plan) &&
-                        plan.Automation.WaitForProcessing &&
-                        UsesAppStoreConnect(app))
-                        result.RemoteState = WaitForAppleBuild(plan, app, buildUploadId: upload.BuildUploadId);
+                    result.RemoteState = WaitForAppleBuild(plan, app, buildUploadId: upload.BuildUploadId);
                 }
             }
 
+                if (!pipelineUploads)
+                    Deliver(app);
+            }
+            catch (Exception exception)
+            {
+                return Fail(app, exception);
+            }
+        }
+
+        if (pipelineUploads)
+            return FinishAppleUploads(plan, releaseApps, resultsByApp, Deliver, Fail);
+
+        return plan.Apps.Select(app => resultsByApp[app]).ToArray();
+
+        PowerForgeAppleAppReleaseResult[] Fail(PowerForgeAppleAppReleaseTargetPlan app, Exception exception)
+        {
+            ReportAppleProgress(plan, app, PowerForgeReleaseProgressItemState.Failed, exception.Message);
+            var result = resultsByApp[app];
+            result.Success = false;
+            result.ErrorMessage = exception.Message;
+            if (exception is AppleBuildProcessingException processing)
+            {
+                result.RemoteState = processing.State;
+                result.WaitingForAppleBuildProcessing = processing.WaitingForProcessing;
+            }
+            result.MutationGateClosed = exception is AppleReleaseGateClosedException;
+            return CompleteAppleExecutionFailure(plan, resultsByApp, app, delivered);
+        }
+
+        void Deliver(PowerForgeAppleAppReleaseTargetPlan app)
+        {
+            var result = resultsByApp[app];
             var existingReview = plan.Action == PowerForgeAppleReleaseAction.Ship &&
                                  result.RemoteState is { } remoteState &&
                                  AssertSinglePlatformState(remoteState, app) is { MatchedBuildSelected: true, Version: { } existingVersion } &&
@@ -646,24 +684,9 @@ internal sealed partial class AppleReleaseCoordinator
                 });
             }
 
+            delivered?.Add(app);
             ReportAppleProgress(plan, app, PowerForgeReleaseProgressItemState.Completed, "Apple target completed");
-            }
-            catch (Exception exception)
-            {
-                ReportAppleProgress(plan, app, PowerForgeReleaseProgressItemState.Failed, exception.Message);
-                result.Success = false;
-                result.ErrorMessage = exception.Message;
-                if (exception is AppleBuildProcessingException processing)
-                {
-                    result.RemoteState = processing.State;
-                    result.WaitingForAppleBuildProcessing = processing.WaitingForProcessing;
-                }
-                result.MutationGateClosed = exception is AppleReleaseGateClosedException;
-                return CompleteAppleExecutionFailure(plan, resultsByApp, app);
-            }
         }
-
-        return plan.Apps.Select(app => resultsByApp[app]).ToArray();
     }
 
     private static void CaptureAppleArchiveSha256(
@@ -729,24 +752,6 @@ internal sealed partial class AppleReleaseCoordinator
             plan.Archive = false;
         }
         return results;
-    }
-
-    private static PowerForgeAppleAppReleaseResult[] CompleteAppleExecutionFailure(
-        PowerForgeAppleReleasePlan plan,
-        Dictionary<PowerForgeAppleAppReleaseTargetPlan, PowerForgeAppleAppReleaseResult> resultsByApp,
-        PowerForgeAppleAppReleaseTargetPlan failedApp)
-    {
-        var failedIndex = Array.IndexOf(plan.Apps, failedApp);
-        for (var index = failedIndex + 1; index < plan.Apps.Length; index++)
-        {
-            var untouched = resultsByApp[plan.Apps[index]];
-            untouched.Success = false;
-            untouched.SkippedSteps = MergeAppleSkippedSteps(
-                untouched.SkippedSteps,
-                new[] { "notAttempted" });
-        }
-
-        return plan.Apps.Select(app => resultsByApp[app]).ToArray();
     }
 
     private static string[] MergeAppleSkippedSteps(

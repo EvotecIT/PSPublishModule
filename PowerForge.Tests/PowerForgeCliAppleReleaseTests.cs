@@ -98,6 +98,41 @@ public sealed partial class PowerForgeCliAppleReleaseTests
     }
 
     [Fact]
+    public async Task AppleRelease_BriefKeepsTheFullReceiptOnDisk()
+    {
+        var repoRoot = FindRepositoryRoot();
+        var tempRoot = CreateTempDirectory();
+        try
+        {
+            var project = Directory.CreateDirectory(Path.Combine(tempRoot, "Sample.xcodeproj"));
+            File.WriteAllText(Path.Combine(project.FullName, "project.pbxproj"),
+                "{ MARKETING_VERSION = 1.2.0; CURRENT_PROJECT_VERSION = 9; }");
+            var config = Path.Combine(tempRoot, "powerforge.release.json");
+            File.WriteAllText(Path.Combine(tempRoot, "offline-key"), "test-private-key");
+            WriteReleaseConfig(config, submitForReview: false, includeInvalidModule: false, apiKeyPath: "offline-key");
+            var result = await RunCliAsync(repoRoot,
+                $"\"{GetCliPath(repoRoot)}\" apple-release Cleanup --config \"{config}\" --brief --output json");
+
+            Assert.True(result.ExitCode == 0, result.StdOut + result.StdErr);
+            using var output = JsonDocument.Parse(result.StdOut);
+            var brief = output.RootElement.GetProperty("result");
+            Assert.Equal("Cleanup", brief.GetProperty("action").GetString());
+            var target = Assert.Single(brief.GetProperty("targets").EnumerateArray());
+            Assert.Equal("Sample iOS", target.GetProperty("name").GetString());
+            Assert.False(target.TryGetProperty("projectPath", out _));
+            Assert.DoesNotContain("TEST123456", result.StdOut, StringComparison.Ordinal);
+
+            using var full = JsonDocument.Parse(File.ReadAllText(Path.Combine(tempRoot, brief.GetProperty("receiptPath").GetString()!)));
+            Assert.Equal("Sample.xcodeproj", full.RootElement.GetProperty("targets")[0].GetProperty("projectPath").GetString());
+            Assert.Equal(full.RootElement.GetProperty("historyPath").GetString(), brief.GetProperty("historyPath").GetString());
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot)) Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AppleRelease_CliUsesDedicatedEnvelopeAndReportsLegacyConfirmation()
     {
         var repoRoot = FindRepositoryRoot();
