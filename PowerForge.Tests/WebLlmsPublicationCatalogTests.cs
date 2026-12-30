@@ -632,6 +632,30 @@ public sealed class WebLlmsPublicationCatalogTests
         Assert.Contains("Cannot resolve MSBuild property", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void PackageMetadata_RejectsVersionThatDependsOnADefaultTheEnvironmentOverrides()
+    {
+        using var fixture = new PublicationFixture();
+        var name = "PF_LLMS_" + Guid.NewGuid().ToString("N");
+        fixture.WriteFile(
+            "Directory.Build.props",
+            $"<Project><PropertyGroup><{name} Condition=\"'$({name})' == ''\">Debug</{name}><Version Condition=\"'$({name})' == 'Debug'\">1.2.3</Version></PropertyGroup></Project>");
+        var project = fixture.WriteFile("Defaulted.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        var options = new WebLlmsOptions { SiteRoot = fixture.Root, ProjectFile = project };
+
+        Assert.Equal("1.2.3", WebLlmsGenerator.Generate(options).Version);
+        Environment.SetEnvironmentVariable(name.ToLowerInvariant(), "Release");
+        try
+        {
+            var exception = Assert.Throws<InvalidDataException>(() => WebLlmsGenerator.Generate(options));
+            Assert.Contains("Cannot resolve MSBuild property 'Version'", exception.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(name.ToLowerInvariant(), null);
+        }
+    }
+
     [Theory]
     [InlineData("<Configuration>Debug</Configuration>", "'$(Configuration)' == 'Debug' and true")]
     [InlineData("<Flavor>Suite%2ECore</Flavor>", "$(Flavor.Contains('.'))")]

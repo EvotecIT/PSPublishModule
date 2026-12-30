@@ -91,6 +91,14 @@ public static partial class WebLlmsGenerator
                (string.Equals(name, assignedProperty, StringComparison.OrdinalIgnoreCase) ||
                 properties.SkippedNames.Contains(name)) &&
                !InnerBuildPropertyNames.Contains(name) &&
-               !SdkPropertyPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+               !SdkPropertyPrefixes.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) &&
+               !HasEnvironmentValue(name);
     }
+
+    // MSBuild reads environment variables as properties and ignores the case of their names on every platform.
+    private static bool HasEnvironmentValue(string name)
+        => Environment.GetEnvironmentVariables()
+            .Cast<System.Collections.DictionaryEntry>()
+            .Any(variable => string.Equals((string)variable.Key, name, StringComparison.OrdinalIgnoreCase) &&
+                             !string.IsNullOrEmpty((string?)variable.Value));
 }
