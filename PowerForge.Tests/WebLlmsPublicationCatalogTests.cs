@@ -632,6 +632,45 @@ public sealed class WebLlmsPublicationCatalogTests
         Assert.Contains("Cannot resolve MSBuild property", exception.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("<Configuration>Debug</Configuration><First>$(Configuration)</First>")]
+    [InlineData("<First>$(TargetFramework)</First>")]
+    [InlineData("<First>$(Late)</First><Late>Debug</Late>")]
+    [InlineData("<First Condition=\"'$(Configuration)' == 'Debug'\">Debug</First>")]
+    public void PackageMetadata_RejectsVersionThatDependsOnACopyOfAnUnknownProperty(string assignments)
+    {
+        var exception = RejectVersion(
+            "Directory.Build.props",
+            $"<PropertyGroup>{assignments}<Second>$(First)</Second><First>Debug</First><Version Condition=\"'$(Second)' == 'Debug'\">1.2.3</Version></PropertyGroup>");
+
+        Assert.Contains("Cannot resolve MSBuild property 'Version'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("<Import Project=\"$(ToolsPath)/tools.props\" />")]
+    [InlineData("<Import Project=\"nested.props\" Condition=\"'$(ToolsPath)' != ''\" />")]
+    public void PackageMetadata_RejectsVersionThatDependsOnAValueAnUnreadImportCanReplace(string import)
+    {
+        var exception = RejectVersion(
+            "Directory.Build.targets",
+            $"<PropertyGroup><Flavor>Debug</Flavor></PropertyGroup>{import}<PropertyGroup><PackageId>Sample</PackageId><PackageVersion Condition=\"'$(Flavor)' == 'Debug'\">1.2.3</PackageVersion></PropertyGroup>");
+
+        Assert.Contains("Cannot resolve MSBuild property 'PackageVersion'", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static InvalidDataException RejectVersion(string fileName, string content)
+    {
+        using var fixture = new PublicationFixture();
+        fixture.WriteFile(fileName, $"<Project>{content}</Project>");
+        fixture.WriteFile("nested.props", "<Project><Import Project=\"$(ToolsPath)/tools.props\" /></Project>");
+        var project = fixture.WriteFile("Copied.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\" />");
+        return Assert.Throws<InvalidDataException>(() => WebLlmsGenerator.Generate(new WebLlmsOptions
+        {
+            SiteRoot = fixture.Root,
+            ProjectFile = project
+        }));
+    }
+
     [Fact]
     public void PackageMetadata_RejectsVersionThatDependsOnADefaultTheEnvironmentOverrides()
     {
