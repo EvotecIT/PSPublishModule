@@ -348,14 +348,6 @@ public sealed partial class DotNetPublishPipelineRunner
         }
     }
 
-    private static bool ContainsUnresolvedBuildExpression(string value)
-    {
-        value = DecodeMsBuildEscapes(value);
-        return value.IndexOf("$(", StringComparison.Ordinal) >= 0 ||
-               value.IndexOf("@(", StringComparison.Ordinal) >= 0 ||
-               value.IndexOf("%(", StringComparison.Ordinal) >= 0;
-    }
-
     private static string[]? ReadControlledCheckoutTextInput(string path)
     {
         try

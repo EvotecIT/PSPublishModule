@@ -470,49 +470,6 @@ public sealed partial class DotNetPublishPipelineRunner
                candidate.StartsWith("dl:", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static string DecodeMsBuildEscapes(string value)
-    {
-        if (value.IndexOf('%') < 0)
-            return value;
-        var decoded = new System.Text.StringBuilder(value.Length);
-        for (int index = 0; index < value.Length; index++)
-        {
-            if (value[index] == '%' && index + 2 < value.Length &&
-                TryReadHex(value[index + 1], out int high) &&
-                TryReadHex(value[index + 2], out int low))
-            {
-                decoded.Append((char)((high << 4) | low));
-                index += 2;
-            }
-            else
-            {
-                decoded.Append(value[index]);
-            }
-        }
-        return decoded.ToString();
-
-        bool TryReadHex(char character, out int result)
-        {
-            if (character >= '0' && character <= '9')
-            {
-                result = character - '0';
-                return true;
-            }
-            if (character >= 'a' && character <= 'f')
-            {
-                result = character - 'a' + 10;
-                return true;
-            }
-            if (character >= 'A' && character <= 'F')
-            {
-                result = character - 'A' + 10;
-                return true;
-            }
-            result = 0;
-            return false;
-        }
-    }
-
     private static bool TryCreateControlledSourceCheckout(
         string projectPath,
         string checkoutRoot,

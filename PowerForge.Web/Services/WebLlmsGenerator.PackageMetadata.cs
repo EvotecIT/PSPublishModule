@@ -178,6 +178,8 @@ public static partial class WebLlmsGenerator
         if (propsPath is not null)
             ReadMsBuildPropertyFile(propsPath, properties);
 
+        // The SDK assigns properties from here on, so an unseen property may already have a value.
+        properties.UnseenPropertiesAreEmpty = false;
         ReadMsBuildPropertyFile(projectFullPath, properties);
         var targetsPath = ResolveDirectoryBuildTargetsPath(projectFullPath, properties);
         if (targetsPath is not null)
@@ -293,54 +295,26 @@ public static partial class WebLlmsGenerator
                 !TryEvaluateSimpleMsBuildCondition(
                     property.Attribute("Condition")?.Value,
                     properties,
-                    out var propertyApplies))
+                    out var propertyApplies,
+                    assignedProperty: name))
             {
                 properties.ConditionalNames.Add(name);
                 continue;
             }
             if (!propertyApplies)
+            {
+                properties.SkippedNames.Add(name);
                 continue;
+            }
 
-            properties.Values[name] = ExpandMsBuildPropertyAtAssignment(property.Value.Trim(), properties);
-            properties.ConditionalNames.Remove(name);
+            var value = ExpandMsBuildPropertyAtAssignment(property.Value.Trim(), properties);
+            properties.Values[name] = value;
+            // A value built from an unknown property is unknown too, even when that property is assigned later.
+            if (HasUnresolvedReference(value))
+                properties.ConditionalNames.Add(name);
+            else
+                properties.ConditionalNames.Remove(name);
         }
-    }
-
-    private static bool TryEvaluateSimpleMsBuildCondition(
-        string? condition,
-        MsBuildPropertySet properties,
-        out bool result)
-    {
-        if (string.IsNullOrWhiteSpace(condition))
-        {
-            result = true;
-            return true;
-        }
-
-        var expanded = ExpandMsBuildPropertyAtAssignment(condition, properties);
-        if (expanded.Contains("$(", StringComparison.Ordinal) ||
-            expanded.Contains("@(", StringComparison.Ordinal) ||
-            expanded.Contains("%(", StringComparison.Ordinal))
-        {
-            result = false;
-            return false;
-        }
-
-        var match = Regex.Match(
-            expanded,
-            "^\\s*(?<left>'[^']*'|\\\"[^\\\"]*\\\")\\s*(?<operator>==|!=)\\s*(?<right>'[^']*'|\\\"[^\\\"]*\\\")\\s*$",
-            RegexOptions.CultureInvariant);
-        if (!match.Success)
-        {
-            result = false;
-            return false;
-        }
-
-        var left = match.Groups["left"].Value[1..^1];
-        var right = match.Groups["right"].Value[1..^1];
-        var equal = string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
-        result = match.Groups["operator"].Value == "==" ? equal : !equal;
-        return true;
     }
 
     private static void EvaluateImport(XElement import, string importingFile, MsBuildPropertySet properties, string? inheritedCondition = null)
@@ -352,7 +326,7 @@ public static partial class WebLlmsGenerator
         if (string.IsNullOrWhiteSpace(expanded) || expanded.Contains("$(", StringComparison.Ordinal) ||
             expanded.Contains('*') || expanded.Contains(';'))
         {
-            MarkAllPackageMetadataConditional(properties);
+            MarkUnseenImport(import, properties);
             return;
         }
 
@@ -367,14 +341,16 @@ public static partial class WebLlmsGenerator
                 ConditionProvesMissingImportIsSkipped(import.Attribute("Condition")?.Value, importingFile, properties))
                 return;
 
-            MarkAllPackageMetadataConditional(properties);
+            MarkUnseenImport(import, properties);
             return;
         }
 
         if (isConditional)
         {
+            properties.UnseenPropertiesAreEmpty = false;
             var conditionalNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            CollectImportedPropertyNames(importedPath, conditionalNames, properties.InputPaths, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+            if (CollectImportedPropertyNames(importedPath, conditionalNames, properties.InputPaths, new HashSet<string>(StringComparer.OrdinalIgnoreCase)))
+                MarkAssignedPropertiesConditional(properties);
             foreach (var name in conditionalNames)
                 properties.ConditionalNames.Add(name);
             return;
@@ -383,15 +359,17 @@ public static partial class WebLlmsGenerator
         ReadMsBuildPropertyFile(importedPath, properties);
     }
 
-    private static void CollectImportedPropertyNames(
+    /// <returns>True when a nested import can't be read, so it may assign any property.</returns>
+    private static bool CollectImportedPropertyNames(
         string path,
         HashSet<string> names,
         HashSet<string> inputPaths,
         HashSet<string> visited)
     {
         var fullPath = Path.GetFullPath(path);
-        if (!visited.Add(fullPath)) return;
+        if (!visited.Add(fullPath)) return false;
         inputPaths.Add(fullPath);
+        var hasUnseenImport = false;
 
         XDocument document;
         try
@@ -419,6 +397,7 @@ public static partial class WebLlmsGenerator
             {
                 foreach (var metadataName in PackageMetadataPropertyNames)
                     names.Add(metadataName);
+                hasUnseenImport |= !IsSdkImport(import);
                 continue;
             }
 
@@ -434,11 +413,14 @@ public static partial class WebLlmsGenerator
 
                 foreach (var metadataName in PackageMetadataPropertyNames)
                     names.Add(metadataName);
+                hasUnseenImport |= !IsSdkImport(import);
                 continue;
             }
 
-            CollectImportedPropertyNames(importedPath, names, inputPaths, visited);
+            hasUnseenImport |= CollectImportedPropertyNames(importedPath, names, inputPaths, visited);
         }
+
+        return hasUnseenImport;
     }
 
     private static bool ConditionProvesMissingImportIsSkipped(
@@ -483,30 +465,45 @@ public static partial class WebLlmsGenerator
 
     private static void MarkAllPackageMetadataConditional(MsBuildPropertySet properties)
     {
+        properties.UnseenPropertiesAreEmpty = false;
         foreach (var name in PackageMetadataPropertyNames)
             properties.ConditionalNames.Add(name);
     }
 
+    private static void MarkUnseenImport(XElement import, MsBuildPropertySet properties)
+    {
+        MarkAllPackageMetadataConditional(properties);
+        if (!IsSdkImport(import))
+            MarkAssignedPropertiesConditional(properties);
+    }
+
+    // An SDK only fills in properties the project left empty, so values assigned before it stay as they are.
+    private static bool IsSdkImport(XElement import)
+        => !string.IsNullOrWhiteSpace(import.Attribute("Sdk")?.Value);
+
+    // An import that can't be read may replace any value assigned before it, except the ones MSBuild reserves.
+    private static void MarkAssignedPropertiesConditional(MsBuildPropertySet properties)
+    {
+        foreach (var name in properties.Values.Keys)
+            if (!name.StartsWith("MSBuild", StringComparison.OrdinalIgnoreCase))
+                properties.ConditionalNames.Add(name);
+    }
+
     private static string ExpandMsBuildPropertyAtAssignment(string value, MsBuildPropertySet properties)
     {
-        var expanded = value;
-        for (var attempt = 0; attempt < 10; attempt++)
+        return Regex.Replace(value, @"\$\((?<name>[^)]+)\)", match =>
         {
-            var changed = false;
-            expanded = Regex.Replace(expanded, @"\$\((?<name>[^)]+)\)", match =>
-            {
-                var referencedName = match.Groups["name"].Value;
-                if (properties.ConditionalNames.Contains(referencedName) ||
-                    !properties.Values.TryGetValue(referencedName, out var replacement))
-                    return match.Value;
-                changed = true;
-                return replacement;
-            });
-            if (!changed) break;
-        }
-
-        return expanded;
+            var referencedName = match.Groups["name"].Value;
+            return properties.ConditionalNames.Contains(referencedName) ||
+                   CallerSelectedPropertyNames.Contains(referencedName) ||
+                   !properties.Values.TryGetValue(referencedName, out var replacement)
+                ? match.Value
+                : replacement;
+        });
     }
+
+    private static bool HasUnresolvedReference(string value)
+        => value.Contains("$(", StringComparison.Ordinal) || value.Contains("%(", StringComparison.Ordinal);
 
     private static string? GetMsBuildProperty(MsBuildPropertySet properties, string name, bool throwOnUnresolved)
     {
@@ -518,8 +515,7 @@ public static partial class WebLlmsGenerator
         }
         if (!properties.Values.TryGetValue(name, out var value)) return null;
 
-        if (value.Contains("$(", StringComparison.Ordinal) ||
-            value.Contains("%(", StringComparison.Ordinal))
+        if (HasUnresolvedReference(value))
         {
             if (throwOnUnresolved)
                 throw new InvalidDataException($"Cannot resolve MSBuild property '{name}' for LLMS package metadata.");
@@ -533,8 +529,7 @@ public static partial class WebLlmsGenerator
     {
         if (properties.ConditionalNames.Contains(name))
             return true;
-        return properties.Values.TryGetValue(name, out var value) &&
-               (value.Contains("$(", StringComparison.Ordinal) || value.Contains("%(", StringComparison.Ordinal));
+        return properties.Values.TryGetValue(name, out var value) && HasUnresolvedReference(value);
     }
 
     private sealed class MsBuildPropertySet
@@ -542,6 +537,14 @@ public static partial class WebLlmsGenerator
         public Dictionary<string, string> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> ConditionalNames { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> InputPaths { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Properties whose assignment was skipped because its condition is false.</summary>
+        public HashSet<string> SkippedNames { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// True while every assignment evaluated so far was visible, which makes a property nobody assigned empty.
+        /// </summary>
+        public bool UnseenPropertiesAreEmpty { get; set; } = true;
     }
 
     private static readonly HashSet<string> PackageMetadataPropertyNames = new(StringComparer.OrdinalIgnoreCase)
