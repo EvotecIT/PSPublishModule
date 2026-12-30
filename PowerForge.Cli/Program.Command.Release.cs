@@ -95,6 +95,8 @@ internal static partial class Program
             var fullConfigPath = loaded.FullPath;
 
             var request = BuildReleaseRequestFromArgs(argv, fullConfigPath, planOnly, validateOnly, packagesOnly, moduleOnly, toolsOnly);
+            var brief = commandName == "apple-release" && argv.Contains("--brief", StringComparer.OrdinalIgnoreCase);
+            request.AppleSummaryOnly |= brief;
             var interactive = !request.AppleSummaryOnly && PipelineConsoleUi.ShouldUseInteractiveView(outputJson, cli);
             var (cmdLogger, logBuffer) = CreateCommandLogger(outputJson, cli, logger);
 
@@ -120,9 +122,11 @@ internal static partial class Program
             {
                 var sensitiveValues = CollectReleaseCredentialMetadata(spec, result);
                 RedactReleaseCredentialMetadata(spec, result);
-                var compactResult = request.AppleSummaryOnly
-                    ? CreateAppleSummaryElement(result, request)
-                    : CliJson.SerializeToElement(result, CliJson.Context.PowerForgeReleaseResult);
+                var compactResult = brief && result.AppleReceipt is { } receipt && !request.PlanOnly
+                    ? CliJson.SerializeToElement(AppleReleaseBrief.From(receipt), CliJson.Context.AppleReleaseBrief)
+                    : request.AppleSummaryOnly
+                        ? CreateAppleSummaryElement(result, request)
+                        : CliJson.SerializeToElement(result, CliJson.Context.PowerForgeReleaseResult);
                 WriteJson(
                     new CliJsonEnvelope
                     {

@@ -523,6 +523,20 @@ powerforge apple-release Ship --config powerforge.release.json --apple-version 1
   --confirm-apple-action --summary --output json
 ```
 
+With receipt writing and processing waits enabled, a multi-platform Ship
+through App Store Connect starts the next archive while Apple processes the
+previous upload. Xcode still archives and signs one target at a time. PowerForge
+saves upload checkpoints and waits for every selected build to be valid before
+starting distribution or review. This also applies when a retry reuses one
+verified upload and archives the other platform. A failed second archive can
+leave the first upload on Apple. Keep the receipt and follow the recovery
+instructions before retrying.
+
+App Store archive validation checks compiled App Intent description keys for
+the word `Siri` (Apple error 90626), including embedded extensions. It ignores
+ordinary interface text and shortcut phrases. This check recognizes Xcode's
+JSON action metadata and cannot verify separate translations or other encodings.
+
 The same command supports iOS-only, Mac-only, or both platforms in TestFlight.
 Supply the exact checked-in version and add `--apple-adopt-existing-build` on
 both calls when the intended builds are already valid on Apple. Ship checks for
@@ -1046,6 +1060,15 @@ Invoke-PowerForgeRelease `
     -AppleAction SubmitAppReview `
     -ConfirmAppleAction
 ```
+
+For a shorter response, run
+`powerforge apple-release Status --config powerforge.release.json --brief --output json`.
+Use the same output flags for Ship. Plans retain the approval summary.
+Executions return target versions, build and review states, diagnostic codes,
+next actions and receipt paths under `result`. The pinned launcher sends build
+messages and source revisions to standard error. Keep standard output separate
+when parsing JSON. Use the full saved receipt for recovery and detailed evidence.
+Existing `--summary` callers keep their output format.
 
 The receipt is the handoff between people, CI, and agents. It records the target,
 version/build, processing and review states, selected-build state, performed/skipped
