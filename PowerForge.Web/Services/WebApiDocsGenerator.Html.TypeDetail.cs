@@ -102,7 +102,11 @@ public static partial class WebApiDocsGenerator
             detailBody.Line("</section>");
         }
 
-        if (!string.IsNullOrWhiteSpace(type.Remarks))
+        if (type.TopicSections.Count > 0)
+        {
+            AppendPowerShellAboutSections(detailBody, type, baseUrl, slugMap);
+        }
+        else if (!string.IsNullOrWhiteSpace(type.Remarks))
         {
             detailBody.Line("<section class=\"remarks\" id=\"remarks\">");
             using (detailBody.Indent())
@@ -173,7 +177,10 @@ public static partial class WebApiDocsGenerator
                 {
                     foreach (var item in type.SeeAlso)
                     {
-                        detailBody.Line($"<li>{RenderLinkedText(item, baseUrl, slugMap)}</li>");
+                        var link = type.Kind == "About"
+                            ? RenderPowerShellRelatedLink(item, baseUrl, slugMap)
+                            : RenderLinkedText(item, baseUrl, slugMap);
+                        detailBody.Line($"<li>{link}</li>");
                     }
                 }
                 detailBody.Line("</ul>");
@@ -1173,6 +1180,17 @@ public static partial class WebApiDocsGenerator
                         {
                             html.Line($"<img src=\"{safeUrl}\" alt=\"{safeAlt}\" loading=\"lazy\" decoding=\"async\"{widthAttr}{heightAttr} />");
                         }
+                    }
+                    html.Line("</div>");
+                    break;
+                case "report":
+                    var reportLabel = System.Web.HttpUtility.HtmlEncode(string.IsNullOrWhiteSpace(title) ? "Open the sample report" : title);
+                    html.Line("<div class=\"example-media-frame example-media-frame-report\">");
+                    using (html.Indent())
+                    {
+                        if (!string.IsNullOrWhiteSpace(safePoster))
+                            html.Line($"<a href=\"{safeUrl}\" target=\"_blank\" rel=\"noopener\" tabindex=\"-1\" aria-hidden=\"true\"><img src=\"{safePoster}\" alt=\"\" loading=\"lazy\" decoding=\"async\" class=\"example-media-poster\"{widthAttr}{heightAttr} /></a>");
+                        html.Line($"<a class=\"example-media-link\" href=\"{safeUrl}\" target=\"_blank\" rel=\"noopener\">{reportLabel}</a>");
                     }
                     html.Line("</div>");
                     break;

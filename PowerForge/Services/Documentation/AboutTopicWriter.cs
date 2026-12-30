@@ -295,11 +295,21 @@ internal sealed class AboutTopicInfo
     }
 }
 
-internal static class AboutTopicMarkdown
+internal static partial class AboutTopicMarkdown
 {
     public static AboutTopicMarkdownResult Convert(string fileStem, string content)
     {
         var lines = SplitLines(content);
+        if (IsMarkdownSource(lines))
+        {
+            var converted = ConvertMarkdown(fileStem, content);
+            return new AboutTopicMarkdownResult(
+                converted.TopicName,
+                converted.Markdown,
+                GeneratedTextNormalizer.Normalize(string.Join("\n", lines)),
+                converted.ShortDescription);
+        }
+
         var sections = ParseSections(lines);
 
         var topic = ExtractTopicName(sections) ?? NormalizeTopicFromStem(fileStem);
@@ -340,10 +350,7 @@ internal static class AboutTopicMarkdown
         if (string.IsNullOrWhiteSpace(markdown))
             return new AboutTopicMarkdownResult(topic, string.Empty, string.Empty, null);
 
-        var lines = markdown.Split('\n');
-        var shortDescription = lines
-            .Select(l => l.Trim())
-            .FirstOrDefault(l => !string.IsNullOrWhiteSpace(l) && !l.StartsWith("#", StringComparison.Ordinal));
+        var shortDescription = GetFirstMarkdownParagraph(markdown);
 
         if (!markdown.StartsWith("---", StringComparison.Ordinal))
         {
@@ -407,7 +414,7 @@ internal static class AboutTopicMarkdown
         return GeneratedTextNormalizer.Normalize(string.Join("\n", output));
     }
 
-    private static string RemoveYamlFrontMatter(string markdown)
+    internal static string RemoveYamlFrontMatter(string markdown)
     {
         var normalized = (markdown ?? string.Empty).Replace("\r\n", "\n").Replace("\r", "\n");
         if (!normalized.StartsWith("---\n", StringComparison.Ordinal))
@@ -461,7 +468,7 @@ internal static class AboutTopicMarkdown
             if (string.IsNullOrWhiteSpace(trimmed)) { current?.BodyLines.Add(string.Empty); continue; }
 
             // Section header: non-indented, mostly uppercase
-            var isHeader = !StartsWithIndent(line) && IsAllCapsLike(trimmed);
+            var isHeader = !StartsWithIndent(line) && (IsAllCapsLike(trimmed) || IsStandardSectionTitle(trimmed));
             if (isHeader)
             {
                 current = new AboutSection(trimmed.Trim());
@@ -485,7 +492,7 @@ internal static class AboutTopicMarkdown
         return c == ' ' || c == '\t';
     }
 
-    private static bool IsAllCapsLike(string text)
+    internal static bool IsAllCapsLike(string text)
     {
         var letters = text.Where(char.IsLetter).ToArray();
         if (letters.Length == 0) return false;
@@ -515,69 +522,6 @@ internal static class AboutTopicMarkdown
         while (output.Count > 0 && string.IsNullOrWhiteSpace(output[0])) output.RemoveAt(0);
         while (output.Count > 0 && string.IsNullOrWhiteSpace(output[output.Count - 1])) output.RemoveAt(output.Count - 1);
         return output;
-    }
-
-    private static void AppendHelpTextBodyMarkdown(StringBuilder sb, string sectionTitle, List<string> lines)
-    {
-        var inCodeBlock = false;
-        var wroteBlank = false;
-        var isExamplesSection = sectionTitle.Equals("EXAMPLES", StringComparison.OrdinalIgnoreCase);
-
-        foreach (var raw in lines)
-        {
-            var line = raw ?? string.Empty;
-            var trimmed = line.Trim();
-
-            if (string.IsNullOrWhiteSpace(trimmed))
-            {
-                if (inCodeBlock)
-                {
-                    sb.AppendLine("```");
-                    inCodeBlock = false;
-                }
-
-                if (!wroteBlank)
-                {
-                    sb.AppendLine();
-                    wroteBlank = true;
-                }
-
-                continue;
-            }
-
-            if (IsHelpTextCodeLine(line) || (isExamplesSection && IsExampleCodeLine(trimmed)))
-            {
-                if (!inCodeBlock)
-                {
-                    if (!wroteBlank)
-                        sb.AppendLine();
-
-                    sb.AppendLine("```powershell");
-                    inCodeBlock = true;
-                }
-
-                sb.AppendLine(trimmed);
-                wroteBlank = false;
-                continue;
-            }
-
-            if (inCodeBlock)
-            {
-                sb.AppendLine("```");
-                sb.AppendLine();
-                inCodeBlock = false;
-            }
-
-            sb.AppendLine(trimmed);
-            wroteBlank = false;
-        }
-
-        if (inCodeBlock)
-        {
-            sb.AppendLine("```");
-        }
-
-        sb.AppendLine();
     }
 
     private static bool IsExampleCodeLine(string trimmed)

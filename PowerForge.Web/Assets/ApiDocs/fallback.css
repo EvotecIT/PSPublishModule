@@ -219,6 +219,8 @@
 :where(body.pf-api-docs) .example-media { margin-block:var(--pf-space-4); display:grid; gap:var(--pf-space-2); }
 :where(body.pf-api-docs) .example-media-frame { overflow:hidden; border:var(--pf-line) solid var(--pf-border); border-radius:var(--pf-radius); background:var(--pf-code-bg); }
 :where(body.pf-api-docs) :is(.example-media-frame img,.example-media-frame video) { display:block; width:100%; }
+:where(body.pf-api-docs) .example-media-frame img[width] { width:auto; max-width:100%; height:auto; margin-inline:auto; }
+:where(body.pf-api-docs) .example-media-link { display:inline-block; padding:var(--pf-space-3) var(--pf-space-4); }
 :where(body.pf-api-docs) :is(.example-media-caption,.example-media-meta) { color:var(--pf-muted); font-size:var(--pf-text-sm); }
 :where(body.pf-api-docs) .example-code__prompt { color:var(--pf-dim); user-select:none; }
 :where(body.pf-api-docs) .param-list--command dt { scroll-margin-top:calc(var(--pf-header-offset) + var(--pf-space-5)); }

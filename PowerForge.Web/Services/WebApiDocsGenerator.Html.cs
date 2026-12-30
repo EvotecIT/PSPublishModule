@@ -928,6 +928,14 @@ public static partial class WebApiDocsGenerator
             return string.Empty;
 
         var html = new HtmlFragmentBuilder(initialIndent: 4);
+        if (type.TopicSections.Count > 0)
+        {
+            // The simple template links types by file, so topic text stays unlinked here.
+            html.Line("<div class=\"pf-api-remarks\">");
+            AppendPowerShellAboutSections(html, type, string.Empty, new Dictionary<string, string>());
+            html.Line("</div>");
+            return html.ToString().TrimEnd();
+        }
         html.Line($"<div class=\"pf-api-remarks\">{System.Web.HttpUtility.HtmlEncode(type.Remarks)}</div>");
         return html.ToString().TrimEnd();
     }

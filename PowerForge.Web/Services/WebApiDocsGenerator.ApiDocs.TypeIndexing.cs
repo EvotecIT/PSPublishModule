@@ -151,7 +151,9 @@ public static partial class WebApiDocsGenerator
             list.Add(("inheritance", "Inheritance"));
         if (hasDerived)
             list.Add(("derived-types", "Derived Types"));
-        if (!string.IsNullOrWhiteSpace(type.Remarks))
+        if (type.TopicSections.Count > 0)
+            list.AddRange(type.TopicSections.Select(static section => (section.Id, section.Title)));
+        else if (!string.IsNullOrWhiteSpace(type.Remarks))
             list.Add(("remarks", "Remarks"));
         if (hasRelatedContent)
             list.Add(("guides-and-samples", "Guides & Samples"));

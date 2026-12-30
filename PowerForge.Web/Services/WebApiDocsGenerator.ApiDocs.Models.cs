@@ -39,6 +39,8 @@ public static partial class WebApiDocsGenerator
         public List<ApiTypeParameterModel> TypeParameters { get; } = new();
         public List<ApiExampleModel> Examples { get; } = new();
         public List<string> SeeAlso { get; } = new();
+        /// <summary>Headed parts of an about topic; empty for every other kind.</summary>
+        internal List<ApiTopicSection> TopicSections { get; } = new();
         public string Kind { get; set; } = "Class";
         public string Slug { get; set; } = string.Empty;
         public ApiFreshnessModel? Freshness { get; set; }

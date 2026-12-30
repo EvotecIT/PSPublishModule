@@ -1,0 +1,303 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace PowerForge.Web;
+
+/// <summary>Generates API documentation artifacts from XML docs.</summary>
+public static partial class WebApiDocsGenerator
+{
+    /// <summary>One headed part of an about topic. The body stays Markdown until the page links are known.</summary>
+    private sealed record ApiTopicSection(string Id, string Title, string Markdown);
+
+    private sealed record PowerShellAboutContent(string? Summary, IReadOnlyList<ApiTopicSection> Sections, IReadOnlyList<string> SeeAlso);
+
+    private static readonly Regex AboutHeadingRegex = new(
+        @"^ {0,3}(?<level>#{1,6})[ \t]+(?<title>.*?)[ \t]*#*[ \t]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
+    private static readonly Regex AboutFenceRegex = new(
+        @"^ {0,3}(?<fence>`{3,}|~{3,})", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
+    private static readonly Regex AboutMarkdownLinkRegex = new(
+        @"^\[(?<label>[^\]]+)\]\((?<url>[^)\s]+)\)$", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
+    private static readonly Regex AboutLabelledUrlRegex = new(
+        @"^(?<label>.*?)[\s:\-]*<?(?<url>https?://[^\s>]+)>?$", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
+    private static readonly Regex AboutHelpNameRegex = new(
+        @"^(?:about_[A-Za-z0-9_.-]+|[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9_.]+)$", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
+    private static readonly Regex AboutCodeBlockRegex = new(
+        @"<pre[^>]*>\s*<code(?<attrs>[^>]*)>(?<code>.*?)</code>\s*</pre>", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline, RegexTimeout);
+    private static readonly Regex AboutArticleRegex = new(
+        @"\A<article\b[^>]*>(?<body>.*)</article>\z", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline, RegexTimeout);
+    private static readonly Regex AboutContinuationPromptRegex = new(
+        @"(?<=\n)>> ?", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
+    private static readonly Regex AboutLanguageClassRegex = new(
+        @"language-(?<name>[A-Za-z0-9_+#-]+)", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
+    private static readonly Regex AboutHeadingIdRegex = new(
+        "(?<open><h[1-6][^>]*\\sid=\")(?<id>[^\"]+)(?=\")", RegexOptions.Compiled | RegexOptions.CultureInvariant, RegexTimeout);
+    private static readonly Regex AboutDocumentLinkRegex = new(
+        "(?<open><a\\b[^>]*?\\shref=\")(?<url>[^\"#]+?)\\.(?:md|markdown|help\\.txt)(?<fragment>#[^\"]*)?(?=\")",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
+
+    // Existing links, code blocks and headings keep their text; tags are never searched for command names.
+    private static readonly Regex AboutLinkableTextRegex = new(
+        @"<a\b.*?</a>|<pre\b.*?</pre>|<h[1-6]\b.*?</h[1-6]>|<[^>]+>|(?<name>(?<![\w./\\-])(?:about_[A-Za-z0-9_-]+|[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9_]+)(?![\w/\\-]))",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline | RegexOptions.IgnoreCase, RegexTimeout);
+
+    /// <summary>
+    /// Reads an about topic written as Markdown or as classic help text (TOPIC, SHORT DESCRIPTION, LONG DESCRIPTION).
+    /// Both go through the converter that builds the module's own documentation, so a topic reads the same everywhere.
+    /// </summary>
+    private static PowerShellAboutContent ParsePowerShellAboutContent(string file, string aboutName, string content)
+    {
+        var isMarkdown = Path.GetExtension(file) is var extension &&
+                         (extension.Equals(".md", StringComparison.OrdinalIgnoreCase) ||
+                          extension.Equals(".markdown", StringComparison.OrdinalIgnoreCase));
+        var converted = isMarkdown
+            ? AboutTopicMarkdown.ConvertMarkdown(aboutName, content)
+            : AboutTopicMarkdown.Convert(aboutName, content);
+        var lines = AboutTopicMarkdown.RemoveYamlFrontMatter(converted.Markdown)
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n');
+
+        string? summary = null;
+        var seeAlso = new List<string>();
+        var sections = new List<ApiTopicSection>();
+        var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "overview", "see-also", "guides-and-samples", "usage" };
+        foreach (var (title, body) in SplitAboutSections(lines, aboutName))
+        {
+            var markdown = PromoteAboutSubheadings(body);
+            if (markdown.Length == 0)
+                continue;
+
+            var normalizedTitle = title.Trim().TrimEnd(':').ToUpperInvariant();
+            if (normalizedTitle == "TOPIC")
+                continue;
+            if (normalizedTitle == "SHORT DESCRIPTION" && summary is null)
+            {
+                summary = GetAboutPlainText(markdown);
+                continue;
+            }
+            if (normalizedTitle is "SEE ALSO" or "RELATED LINKS" && TryParseAboutLinks(markdown, out var links))
+            {
+                seeAlso.AddRange(links);
+                continue;
+            }
+
+            var isDescription = normalizedTitle is "" or "CONTENT" or "LONG DESCRIPTION" or "DESCRIPTION";
+            var label = isDescription ? "Description" : title.Trim().TrimEnd(':');
+            // The description keeps the anchor that about pages have always had.
+            var baseId = isDescription ? "remarks" : Slugify(label);
+            if (string.IsNullOrWhiteSpace(baseId))
+                baseId = "section";
+            var id = baseId;
+            for (var suffix = 2; !usedIds.Add(id); suffix++)
+                id = $"{baseId}-{suffix}";
+            sections.Add(new ApiTopicSection(id, label, markdown));
+        }
+
+        if (summary is null && sections.Count > 0)
+        {
+            var split = sections[0].Markdown.Split("\n\n", 2, StringSplitOptions.None);
+            var isProse = !AboutFenceRegex.IsMatch(split[0]) && !AboutHeadingRegex.IsMatch(split[0].Split('\n')[0]);
+            if (isProse)
+            {
+                summary = GetAboutPlainText(split[0]);
+                // Without its own short description, the opening paragraph moves up unless that would drop its markup.
+                if (string.Equals(summary, Regex.Replace(split[0], @"\s+", " ", RegexOptions.CultureInvariant, RegexTimeout).Trim(), StringComparison.Ordinal))
+                {
+                    var rest = split.Length > 1 ? split[1].Trim() : string.Empty;
+                    if (rest.Length == 0)
+                        sections.RemoveAt(0);
+                    else
+                        sections[0] = sections[0] with { Markdown = rest };
+                }
+            }
+        }
+
+        return new PowerShellAboutContent(string.IsNullOrWhiteSpace(summary) ? null : summary, sections, seeAlso);
+    }
+
+    private static IEnumerable<(string Title, string[] Body)> SplitAboutSections(IReadOnlyList<string> lines, string aboutName)
+    {
+        var title = string.Empty;
+        var body = new List<string>();
+        foreach (var (line, isCode) in ReadAboutLines(lines))
+        {
+            var heading = isCode ? null : AboutHeadingRegex.Match(line);
+            if (heading is not { Success: true } || heading.Groups["level"].Length > 2)
+            {
+                body.Add(line);
+                continue;
+            }
+
+            if (body.Any(static text => !string.IsNullOrWhiteSpace(text)))
+                yield return (title, body.ToArray());
+            body.Clear();
+            var headingText = GetAboutPlainText(heading.Groups["title"].Value);
+            // The page heading already names the topic.
+            title = IsAboutTopicName(headingText, aboutName) ? string.Empty : headingText;
+        }
+
+        if (body.Any(static text => !string.IsNullOrWhiteSpace(text)))
+            yield return (title, body.ToArray());
+    }
+
+    private static bool IsAboutTopicName(string heading, string aboutName)
+    {
+        static string Key(string value) => new(value.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+        return Key(heading) == Key(aboutName);
+    }
+
+    /// <summary>Pairs every line with whether it belongs to a fenced code block.</summary>
+    private static IEnumerable<(string Line, bool IsCode)> ReadAboutLines(IEnumerable<string> lines)
+    {
+        string? fence = null;
+        foreach (var line in lines)
+        {
+            var match = AboutFenceRegex.Match(line);
+            if (fence is null)
+            {
+                if (match.Success)
+                    fence = match.Groups["fence"].Value;
+                yield return (line, fence is not null);
+                continue;
+            }
+
+            yield return (line, true);
+            if (match.Success && match.Groups["fence"].Value.StartsWith(fence, StringComparison.Ordinal) && line.Trim().Trim(fence[0]).Length == 0)
+                fence = null;
+        }
+    }
+
+    /// <summary>Help authors title parts of a section with a line in capitals; those lines become headings.</summary>
+    private static string PromoteAboutSubheadings(IReadOnlyList<string> body)
+    {
+        var lines = ReadAboutLines(body).ToArray();
+        var output = new StringBuilder();
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var (line, isCode) = lines[index];
+            var text = line.Trim();
+            var standsAlone = (index == 0 || string.IsNullOrWhiteSpace(lines[index - 1].Line)) &&
+                              (index == lines.Length - 1 || string.IsNullOrWhiteSpace(lines[index + 1].Line));
+            var isTitle = !isCode && standsAlone && text.Count(char.IsLetter) >= 4 && char.IsLetterOrDigit(text[0]) &&
+                          !text.Contains('_', StringComparison.Ordinal) && !text.EndsWith('.') &&
+                          AboutTopicMarkdown.IsAllCapsLike(text);
+            output.Append(isTitle ? "### " + text.TrimEnd(':') : line.TrimEnd()).Append('\n');
+        }
+
+        return output.ToString().Trim('\n', ' ');
+    }
+
+    private static string GetAboutPlainText(string markdown)
+    {
+        var html = MarkdownRenderer.RenderToHtml(markdown);
+        var text = System.Web.HttpUtility.HtmlDecode(Regex.Replace(html, "<[^>]+>", string.Empty, RegexOptions.CultureInvariant, RegexTimeout));
+        return Regex.Replace(text, @"\s+", " ", RegexOptions.CultureInvariant, RegexTimeout).Trim();
+    }
+
+    /// <summary>Reads a list of names and links. Text that reads as sentences stays an ordinary section.</summary>
+    private static bool TryParseAboutLinks(string markdown, out List<string> links)
+    {
+        links = new List<string>();
+        foreach (var raw in markdown.Split('\n'))
+        {
+            var line = Regex.Replace(raw.Trim(), @"^(?:[-*+]|\d+[.)])\s+", string.Empty, RegexOptions.CultureInvariant, RegexTimeout).TrimEnd('\\').Trim();
+            if (line.Length == 0)
+                continue;
+
+            var names = line.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(static name => name.Trim('`'))
+                .ToArray();
+            if (names.Length > 0 && names.All(name => AboutHelpNameRegex.IsMatch(name)))
+            {
+                links.AddRange(names);
+                continue;
+            }
+
+            var link = AboutMarkdownLinkRegex.Match(line);
+            if (!link.Success)
+                link = AboutLabelledUrlRegex.Match(line);
+            if (!link.Success)
+                return false;
+            var item = BuildPowerShellLink(link.Groups["label"].Value.Trim('`'), link.Groups["url"].Value);
+            if (item is not null)
+                links.Add(item);
+        }
+
+        links = links.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        return links.Count > 0;
+    }
+
+    private static void AppendPowerShellAboutSections(
+        HtmlFragmentBuilder html,
+        ApiTypeModel type,
+        string baseUrl,
+        IReadOnlyDictionary<string, string> slugMap)
+    {
+        var usedIds = new HashSet<string>(type.TopicSections.Select(static section => section.Id), StringComparer.OrdinalIgnoreCase)
+        {
+            "overview", "see-also", "guides-and-samples", "usage"
+        };
+        foreach (var section in type.TopicSections)
+        {
+            html.Line($"<section class=\"about-section\" id=\"{System.Web.HttpUtility.HtmlAttributeEncode(section.Id)}\">");
+            using (html.Indent())
+            {
+                html.Line($"<h2>{System.Web.HttpUtility.HtmlEncode(section.Title)}</h2>");
+                // Raw output: indentation added inside a code block would become part of the code.
+                html.AppendRaw(RenderPowerShellAboutMarkdown(section.Markdown, type.Name, baseUrl, slugMap, usedIds) + Environment.NewLine);
+            }
+            html.Line("</section>");
+        }
+    }
+
+    private static string RenderPowerShellAboutMarkdown(
+        string markdown,
+        string topicName,
+        string baseUrl,
+        IReadOnlyDictionary<string, string> slugMap,
+        ISet<string> usedIds)
+    {
+        var html = MarkdownRenderer.RenderToHtml(markdown).Trim();
+        // The page is already an article; the renderer's own wrapper would nest a second one.
+        var wrapped = AboutArticleRegex.Match(html);
+        if (wrapped.Success)
+            html = wrapped.Groups["body"].Value;
+        html = AboutHeadingIdRegex.Replace(html, match =>
+        {
+            var id = match.Groups["id"].Value;
+            for (var suffix = 2; !usedIds.Add(id); suffix++)
+                id = $"{match.Groups["id"].Value}-{suffix}";
+            return match.Groups["open"].Value + id;
+        });
+
+        // Code uses the same markup as command examples, so themes style and copy it the same way.
+        html = AboutCodeBlockRegex.Replace(html, match =>
+        {
+            var language = AboutLanguageClassRegex.Match(match.Groups["attrs"].Value);
+            var code = System.Web.HttpUtility.HtmlDecode(match.Groups["code"].Value);
+            if (code.StartsWith("PS", StringComparison.Ordinal))
+                code = AboutContinuationPromptRegex.Replace(code, string.Empty);
+            var block = new HtmlFragmentBuilder(initialIndent: 0);
+            AppendExampleCodeBlock(
+                block,
+                code,
+                language.Success ? language.Groups["name"].Value : string.Empty);
+            return block.ToString().Trim();
+        });
+
+        html = AboutDocumentLinkRegex.Replace(html, match =>
+        {
+            var name = Uri.UnescapeDataString(match.Groups["url"].Value.Split('/')[^1]);
+            return slugMap.TryGetValue(name, out var slug)
+                ? match.Groups["open"].Value + System.Web.HttpUtility.HtmlAttributeEncode(BuildDocsTypeUrl(baseUrl, slug)) + match.Groups["fragment"].Value
+                : match.Value;
+        });
+
+        return AboutLinkableTextRegex.Replace(html, match =>
+        {
+            var name = match.Groups["name"].Value;
+            return name.Length == 0 || name.Equals(topicName, StringComparison.OrdinalIgnoreCase) || !slugMap.TryGetValue(name, out var slug)
+                ? match.Value
+                : $"<a href=\"{System.Web.HttpUtility.HtmlAttributeEncode(BuildDocsTypeUrl(baseUrl, slug))}\">{name}</a>";
+        });
+    }
+}

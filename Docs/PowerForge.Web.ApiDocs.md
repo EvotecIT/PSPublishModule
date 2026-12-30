@@ -669,7 +669,20 @@ xml location), `about_*` files are also imported into the API output:
 - `about_*.md` / `about_*.markdown`
 
 Imported `about_*` topics render as `About` entries and are linkable from command
-remarks (for example `about_CommonParameters`).
+remarks (for example `about_CommonParameters`). Markdown topics and classic help
+text (`TOPIC`, `SHORT DESCRIPTION`, `LONG DESCRIPTION`, `EXAMPLES`, `SEE ALSO`)
+produce the same page:
+
+- The short description is the page summary. Without one, the opening paragraph is.
+- Every other section gets a heading (`section.about-section`) and an entry in
+  "On this page". The long description keeps the `#remarks` anchor.
+- Code fences and indented code use the example code markup, so themes highlight
+  and copy them the same way.
+- Names of commands and topics in this reference link to their pages. Links between
+  `about_*.md` files do too.
+- `SEE ALSO` renders as links when it lists names or addresses, and as text otherwise.
+- In classic help text a line in capitals becomes a subheading, a term keeps its
+  own line above the text indented under it, and an underlined table keeps its columns.
 
 ### Command pages
 
@@ -691,11 +704,53 @@ PowerShell references render as a command reference rather than a .NET type page
 - Type pages drop the eyebrow above the title because the breadcrumb already names
   the section. The sidebar hides kind and module filters that cannot narrow
   anything (one kind, one module) and labels them `Command type` / `Module`.
+- Related links come from `relatedLinks` in the help. A link that names a command of
+  this reference, or points at its page here, opens that page; other web addresses stay
+  external. Names without an address or a page here render as text.
 - Example introductions that are only a prompt (`PS>`, `PS C:\>`) are dropped.
   Example code keeps relative indentation but loses indentation inherited from the
   XML layout (including the common case where the first line was trimmed and the
   rest kept the XML indent). A prompt at the start of example code renders as
   `span.example-code__prompt` outside `<code>`, so copy actions get only the command.
+
+### Screenshots, recordings and sample reports
+
+A module adds media to the examples in its help with one file, `examples.media.json`,
+in its `Examples` folder. Keep the media files beside it, for example in `Examples/media`.
+The file is found the same way as example scripts: next to the help or module manifest,
+or under `psExamplesPath`.
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/EvotecIT/PSPublishModule/main/Schemas/powerforge.web.examplesmedia.schema.json",
+  "media": [
+    { "command": "Get-Thing", "example": 1, "src": "media/get-thing.png",
+      "alt": "Three things listed with their state", "caption": "The default view." },
+    { "command": "Export-ThingReport", "example": "Save a report", "src": "media/report.html",
+      "poster": "media/report.png", "title": "Open the sample report" }
+  ]
+}
+```
+
+- `example` is the example's number, starting at 1, or its title. The media follows that
+  example. Without it, the media follows the command's last example. Titles survive reordering.
+- `src` and `poster` are files inside the folder of `examples.media.json`, which are copied
+  into the site, or web addresses, which are used as they are.
+- `type` is only needed when the file name doesn't tell:
+
+| `type` | Default for | Shows |
+| --- | --- | --- |
+| `image` | `.png`, `.jpg`, `.webp`, `.avif`, `.gif`, `.svg` | the picture; needs `alt` |
+| `story` | `.gif`, `.svg` or `.apng` with a `.png` `poster` | the animation, and the poster for reduced motion and print; needs `alt` |
+| `video` | `.mp4`, `.webm` | a player |
+| `terminal` | `.cast` | the poster and a link to the recording |
+| `report` | `.html` | the poster and a link that opens the report in a new tab |
+| `link` | | a link |
+
+An entry that names an unknown command or example, or a missing file, is left out with a
+`[PFWEB.APIDOCS.POWERSHELL]` warning, so `failOnWarnings` catches media that no longer
+matches the help. Themes style `.example-media`, `.example-media-<type>` and
+`.example-media-frame`.
 
 `sectionLabel` (pipeline) / `--section-label` (CLI) sets the short label used in
 the breadcrumb root, sidebar heading and overview eyebrow. It defaults to
