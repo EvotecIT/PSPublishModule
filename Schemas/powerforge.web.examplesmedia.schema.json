@@ -19,8 +19,9 @@
             "description": "Example number, starting at 1, or its title. Defaults to the end of the examples.",
             "oneOf": [{ "type": "integer", "minimum": 1 }, { "type": "string", "minLength": 1 }]
           },
-          "Type": { "enum": ["image", "story", "video", "terminal", "report", "link"], "description": "Only needed when the file name does not tell." },
+          "Type": { "enum": ["image", "story", "output", "video", "terminal", "report", "link"], "description": "Only needed when the file name does not tell." },
           "Src": { "type": "string", "minLength": 1, "description": "File inside this folder, or a web address." },
+          "SrcDark": { "type": "string", "minLength": 1, "description": "The same image for a dark page. Src is then the one for a light page." },
           "Poster": { "type": "string", "minLength": 1, "description": "Still picture for a story, video, terminal recording or report." },
           "Title": { "type": "string", "description": "Link text or player title." },
           "Alt": { "type": "string", "description": "What the picture shows. Required for images and stories." },

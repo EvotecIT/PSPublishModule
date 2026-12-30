@@ -27,6 +27,8 @@ public static partial class WebApiDocsGenerator
         public JsonElement Example { get; set; }
         public string? Type { get; set; }
         public string? Src { get; set; }
+        /// <summary>The same picture for a dark page.</summary>
+        public string? SrcDark { get; set; }
         public string? Poster { get; set; }
         public string? Title { get; set; }
         public string? Alt { get; set; }
@@ -77,6 +79,8 @@ public static partial class WebApiDocsGenerator
                 }
 
                 var media = BuildPowerShellExampleMedia(item, file, options, where, entryWarnings);
+                if (media?.Type == "output")
+                    position = FindPowerShellExampleOutputPosition(type, position);
                 if (media is null)
                 {
                     problems.TryAdd(key, entryWarnings);
@@ -121,7 +125,7 @@ public static partial class WebApiDocsGenerator
             inputs.Add(file);
             foreach (var item in ReadPowerShellExampleMediaFile(file, new List<string>()))
             {
-                inputs.AddRange(new[] { item.Src, item.Poster }
+                inputs.AddRange(new[] { item.Src, item.SrcDark, item.Poster }
                     .Select(source => TryResolvePowerShellMediaPath(source, file))
                     .OfType<string>()
                     .Where(File.Exists));
@@ -224,9 +228,17 @@ public static partial class WebApiDocsGenerator
         var type = NormalizePowerShellExampleMediaType(item.Type, extension, GetUrlExtension(item.Poster));
         if (type.Length == 0)
         {
-            warnings.Add($"{where} has the media type '{item.Type}' for '{source}'. Use image, story, video, terminal, report or link.");
+            warnings.Add($"{where} has the media type '{item.Type}' for '{source}'. Use image, story, output, video, terminal, report or link.");
             return null;
         }
+
+        if (!string.IsNullOrWhiteSpace(item.SrcDark) && type != "image")
+        {
+            warnings.Add($"{where} has 'SrcDark' for '{source}', but only images have a dark version.");
+            return null;
+        }
+        if (type == "output")
+            return BuildPowerShellExampleOutput(item, file, where, warnings);
 
         var isPicture = type is "image" or "story";
         if (isPicture && string.IsNullOrWhiteSpace(item.Alt))
@@ -246,6 +258,12 @@ public static partial class WebApiDocsGenerator
         var url = PublishPowerShellExampleMedia(source, file, options, limit, where, warnings, out var assetPath);
         if (url is null)
             return null;
+        string? darkPath = null;
+        var darkUrl = string.IsNullOrWhiteSpace(item.SrcDark)
+            ? null
+            : PublishPowerShellExampleMedia(item.SrcDark.Trim(), file, options, limit, where, warnings, out darkPath);
+        if (darkUrl is null && !string.IsNullOrWhiteSpace(item.SrcDark))
+            return null;
         string? posterPath = null;
         var posterUrl = string.IsNullOrWhiteSpace(item.Poster)
             ? null
@@ -256,10 +274,14 @@ public static partial class WebApiDocsGenerator
         // Known dimensions keep the page from jumping while pictures load.
         var picturePath = type == "image" ? assetPath : posterPath;
         var hasSize = WebImageDimensions.TryResolve(Path.GetFileName(picturePath), picturePath, null, out var size);
+        var hasDarkSize = WebImageDimensions.TryResolve(Path.GetFileName(darkPath), darkPath, null, out var darkSize);
         return new ApiExampleMediaModel
         {
             Type = type,
             Url = url,
+            DarkUrl = darkUrl,
+            DarkWidth = hasDarkSize ? darkSize.Width : null,
+            DarkHeight = hasDarkSize ? darkSize.Height : null,
             PosterUrl = posterUrl,
             Title = item.Title?.Trim(),
             Alt = item.Alt?.Trim(),
@@ -283,7 +305,7 @@ public static partial class WebApiDocsGenerator
     private static string NormalizePowerShellExampleMediaType(string? type, string extension, string posterExtension)
     {
         if (!string.IsNullOrWhiteSpace(type))
-            return type.Trim().Equals("report", StringComparison.OrdinalIgnoreCase) ? "report" : NormalizeExampleMediaTypeCandidate(type);
+            return type.Trim().ToLowerInvariant() is "report" or "output" ? type.Trim().ToLowerInvariant() : NormalizeExampleMediaTypeCandidate(type);
 
         return extension switch
         {
@@ -292,6 +314,7 @@ public static partial class WebApiDocsGenerator
             ".mp4" or ".webm" => "video",
             ".cast" or ".asciinema" => "terminal",
             ".html" or ".htm" => "report",
+            ".txt" => "output",
             _ => string.Empty
         };
     }

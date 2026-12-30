@@ -106,3 +106,90 @@ body.pf-api-docs .api-suite-search-filter {
 .pf-api-docs .type-header .type-title-row > .type-namespace code {
   color: var(--pf-muted, var(--pf-ink, currentColor));
 }
+
+/* Copy buttons, parameter set choice, output and theme pictures also reach sites that replace the stylesheet. */
+:where(.pf-api-docs) .pf-copy {
+  position: relative;
+}
+:where(.pf-api-docs) .pf-copy > .pf-copy__button {
+  position: absolute;
+  inset-block-start: var(--pf-space-2, .5rem);
+  inset-inline-end: var(--pf-space-2, .5rem);
+  min-height: 1.75rem;
+  padding: 0 var(--pf-space-2, .5rem);
+  border: var(--pf-line, 1px) solid var(--pf-border-strong, currentColor);
+  border-radius: var(--pf-radius-sm, .25rem);
+  background: var(--pf-bg-alt, Canvas);
+  color: var(--pf-ink, CanvasText);
+  font: var(--pf-text-xs, .75rem)/1.2 var(--pf-font-body, system-ui, sans-serif);
+  cursor: pointer;
+}
+:where(.pf-api-docs) .pf-copy > .pf-copy__button:is(:hover, :focus-visible) {
+  border-color: var(--pf-accent, currentColor);
+}
+@media (max-width: 600px) {
+  /* The command starts below the button instead of running under it. */
+  .pf-api-docs .pf-copy > pre {
+    padding-block-start: 2.75rem;
+  }
+}
+:where(.pf-api-docs) :is(.parameter-set-choice, .parameter-set-status) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pf-space-2, .5rem);
+  margin-block: var(--pf-space-3, .75rem);
+  color: var(--pf-muted, inherit);
+  font-size: var(--pf-text-sm, .8125rem);
+}
+:where(.pf-api-docs) .parameter-set-choice select {
+  max-width: 100%;
+  min-height: var(--pf-control-height, 2.5rem);
+  padding-inline: var(--pf-space-2, .5rem);
+  border: var(--pf-line, 1px) solid var(--pf-border-strong, currentColor);
+  border-radius: var(--pf-radius, .5rem);
+  background: var(--pf-bg-alt, Canvas);
+  color: var(--pf-ink, CanvasText);
+}
+:where(.pf-api-docs) .parameter-set-status:has(> [hidden]) {
+  margin: 0;
+}
+:where(.pf-api-docs) .parameter-set-status button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pf-accent, LinkText);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pf-api-docs :is([data-parameter-set], [data-parameter-sets], .parameter-set-status > *)[hidden] {
+  display: none !important;
+}
+:where(.pf-api-docs) .example-media-output {
+  margin-inline: 0;
+}
+:where(.pf-api-docs) .example-output__label {
+  color: var(--pf-muted, inherit);
+  font-size: var(--pf-text-sm, .8125rem);
+}
+:where(.pf-api-docs) pre.example-output {
+  margin: 0;
+  overflow: auto;
+  white-space: pre;
+}
+:where(.pf-api-docs) pre.example-output > samp {
+  font: inherit;
+}
+/* Pages are dark until the site says light, the same rule the stylesheet follows. */
+html:not([data-theme="light"]) .pf-api-docs:not([data-theme="light"]) .example-media-light,
+html[data-theme="light"] .pf-api-docs .example-media-dark,
+.pf-api-docs[data-theme="light"] .example-media-dark {
+  display: none !important;
+}
+.pf-api-docs .example-media-recording[data-cm-player] > .example-media-poster {
+  display: none !important;
+}
+:where(.pf-api-docs) .example-media-recording {
+  max-width: 100%;
+}

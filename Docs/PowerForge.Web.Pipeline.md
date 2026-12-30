@@ -391,7 +391,7 @@ Notes:
   - `gitFreshnessUpdatedDays` / `git-freshness-updated-days`: max age for `updated` badges (default `90`)
   - best-effort only: if git metadata is unavailable, generation continues without freshness fields
 - `templateRoot` lets you override built-in templates/assets by placing files like
-  `index.html`, `type.html`, `docs-index.html`, `docs-type.html`, `docs.js`,
+  `index.html`, `type.html`, `docs-index.html`, `docs-type.html`, `docs.js`, `docs-content.js`,
   `search.js`, or `fallback.css` in that folder
 - `templateIndex`, `templateType`, `templateDocsIndex`, `templateDocsType` let you
   override a single template file without a template root
