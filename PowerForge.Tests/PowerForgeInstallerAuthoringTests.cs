@@ -1016,9 +1016,9 @@ public sealed class PowerForgeInstallerAuthoringTests
         string expectedAnchor)
     {
         var definition = CreateSimpleFileInstaller(Path.Combine(Path.GetTempPath(), "payload.txt"));
-        definition.Product.MajorUpgradeSchedule = schedule;
         definition.Components.Clear();
         AddScriptService(definition, "ServiceComponent");
+        definition.Product.MajorUpgradeSchedule = schedule;
 
         var xml = new PowerForgeWixInstallerSourceEmitter().EmitSource(definition);
         var doc = XDocument.Parse(xml);

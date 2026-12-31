@@ -9,6 +9,9 @@ public sealed class ServiceAdoptionStateProcessTests
 {
     [Theory]
     [InlineData("Running", false)]
+    [InlineData("Paused", true)]
+    [InlineData("StartPending", true)]
+    [InlineData("StopPending", false)]
     [InlineData("Running", true)]
     [InlineData("Stopped", false)]
     [InlineData("Stopped", true)]
@@ -40,7 +43,8 @@ public sealed class ServiceAdoptionStateProcessTests
                 function Set-Service {throw 'Rollback must not change service identity or startup mode.'}
                 """);
             await Run("BuildStateBackupCommand", backup);
-            Assert.Equal(original, File.ReadAllText(backup + ".s"));
+            string saved = original.StartsWith("Stop", StringComparison.Ordinal) ? "Stopped" : "Running";
+            Assert.Equal(saved, File.ReadAllText(backup + ".s"));
             File.WriteAllText(status, replacementStarted ? "Running" : "Stopped");
             await Run("BuildRollbackStopCommand", backup);
             Assert.Equal("Stopped", File.ReadAllText(status));
@@ -50,11 +54,11 @@ public sealed class ServiceAdoptionStateProcessTests
             Assert.Equal("Stopped", File.ReadAllText(status));
             File.Delete(backup); // The independently tested ImagePath restoration has now succeeded.
             await Run("BuildStateRestoreCommand", backup);
-            Assert.Equal(original, File.ReadAllText(status));
+            Assert.Equal(saved, File.ReadAllText(status));
             Assert.False(File.Exists(backup + ".s"));
             var calls = File.Exists(actions) ? File.ReadAllLines(actions) : Array.Empty<string>();
             Assert.Equal(replacementStarted ? 1 : 0, calls.Count(call => call == "stop"));
-            Assert.Equal(original == "Running" ? 1 : 0, calls.Count(call => call == "start"));
+            Assert.Equal(saved == "Running" ? 1 : 0, calls.Count(call => call == "start"));
 
             async Task Run(string name, string path, int expectedExit = 0)
             {
