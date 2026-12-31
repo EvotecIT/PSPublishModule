@@ -11,6 +11,9 @@ public static partial class WebDocsImporter
 {
     private const string OwnerFile = ".docs-import";
 
+    // The index cuts an entry at 4,096 characters, which also hold its title and description.
+    private const int MaximumSearchTerms = WebSearchIndexPolicy.MaximumSearchTextCharacters - 512;
+
     /// <summary>Imports one documentation set.</summary>
     /// <param name="options">Manifest, source and targets.</param>
     /// <returns>Counts and warnings.</returns>
@@ -232,6 +235,9 @@ public static partial class WebDocsImporter
                 Add("meta.source_url", Blob(guide.RepositoryPath));
                 // The set has its own grouped menu; only its first page belongs in the collection's menu.
                 text.Append("meta.nav.hidden: true\n");
+                var terms = SearchTerms(body);
+                if (terms.Length > 0)
+                    Add("meta.search_terms", terms);
             }
             text.Append("---\n\n").Append(body.Trim()).Append('\n');
             File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
@@ -456,6 +462,28 @@ public static partial class WebDocsImporter
         return sentence.EndsWith(':') ? sentence[..^1] + "." : sentence;
     }
 
+    // Every word of a page once, so the search index finds what the text mentions without carrying the text.
+    // Headings come first, then names, numbers and commands: they are what remains when a very long page is cut.
+    private static string SearchTerms(string markdown)
+    {
+        var lines = LinkText().Replace(markdown, "$1").Split('\n');
+        var words = lines.OrderByDescending(static line => line.StartsWith('#'))
+            .SelectMany(static line => WordPattern().Matches(line).Select(match => (match.Value, Heading: line.StartsWith('#'))))
+            .Where(static word => word.Value.Length > 2)
+            .OrderBy(static word => word.Heading ? 0 : word.Value.Skip(1).Any(static c => !char.IsLower(c)) || char.IsDigit(word.Value[0]) ? 1 : 2);
+        var terms = new StringBuilder(" ");
+        foreach (var (value, _) in words)
+        {
+            // Search looks for parts of words, so "lockout" needs no entry beside "lockouts".
+            var word = value.ToLowerInvariant();
+            if (terms.Length + word.Length > MaximumSearchTerms)
+                break;
+            if (!terms.ToString().Contains(word, StringComparison.Ordinal))
+                terms.Append(word).Append(' ');
+        }
+        return terms.ToString().Trim();
+    }
+
     private static string PlainText(string markdown) =>
         MarkupCharacters().Replace(LinkText().Replace(markdown, "$1"), string.Empty).Trim();
 
@@ -484,6 +512,9 @@ public static partial class WebDocsImporter
 
     [GeneratedRegex(@"!?\[([^\]]*)\]\([^)]*\)")]
     private static partial Regex LinkText();
+
+    [GeneratedRegex(@"[\p{L}\p{N}]+(?:[-._][\p{L}\p{N}]+)*")]
+    private static partial Regex WordPattern();
 
     [GeneratedRegex(@"`|\*\*|\*")]
     private static partial Regex MarkupCharacters();

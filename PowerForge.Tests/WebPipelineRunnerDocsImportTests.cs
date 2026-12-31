@@ -80,6 +80,30 @@ public sealed class WebPipelineRunnerDocsImportTests
     }
 
     [Fact]
+    public void RunPipeline_GivesTheSearchIndexEveryWordOnce()
+    {
+        using var site = new Site();
+        site.Write("source/Docs/A.md", """
+            # Accounts
+
+            Find [the lockouts](https://example.com/elsewhere) of a day.
+
+            ## Event 4740
+
+            A lockout names its computer. Run `Get-Thing -Type Lockouts`.
+            """);
+        site.Run("\"groups\": [{ \"title\": \"All\", \"pages\": [{ \"file\": \"A.md\" }] }]");
+
+        var line = site.Read("content/docs/demo/a.md").Split('\n').Single(static row => row.StartsWith("meta.search_terms:", StringComparison.Ordinal));
+        var terms = line[(line.IndexOf('"') + 1)..line.LastIndexOf('"')].Split(' ');
+        Assert.Equal(["event", "4740", "get-thing"], terms[..3]);
+        Assert.Equal(terms.Length, terms.Distinct().Count());
+        Assert.Contains("lockouts", terms);
+        Assert.Contains("computer", terms);
+        Assert.DoesNotContain("elsewhere", terms);
+    }
+
+    [Fact]
     public void RunPipeline_ReplacesOwnPagesButNeverAFolderItDidNotWrite()
     {
         using var site = new Site();
