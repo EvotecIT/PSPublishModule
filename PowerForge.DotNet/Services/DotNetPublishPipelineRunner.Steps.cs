@@ -36,7 +36,9 @@ public sealed partial class DotNetPublishPipelineRunner
                 var label = string.IsNullOrWhiteSpace(framework) ? runtimeValue : $"{runtimeValue}, {framework}";
                 _logger.Info($"Restore ({label}) -> {request.ProjectPath}");
 
-                _processExecutor.RunDotnet(workDir, BuildRestoreArguments(plan, request.ProjectPath, runtimeValue, framework), plan.EnvironmentVariables);
+                var restoreArguments = BuildRestoreArguments(plan, request.ProjectPath, runtimeValue, framework);
+                KeepNativeAotInProject(restoreArguments, plan, request.ProjectPath, framework);
+                _processExecutor.RunDotnet(workDir, restoreArguments, plan.EnvironmentVariables);
             }
 
             return;
@@ -270,10 +272,9 @@ public sealed partial class DotNetPublishPipelineRunner
         }
 
         _logger.Info($"Build {target.Name} ({framework}, {runtime}, {style}) -> {target.ProjectPath}");
-        _processExecutor.RunDotnet(
-            plan.ProjectRoot,
-            BuildPreBuildArguments(plan, target, framework, runtime, style),
-            plan.EnvironmentVariables);
+        var buildArguments = BuildPreBuildArguments(plan, target, framework, runtime, style);
+        KeepNativeAotInProject(buildArguments, plan, target, framework, runtime, style);
+        _processExecutor.RunDotnet(plan.ProjectRoot, buildArguments, plan.EnvironmentVariables);
     }
 
     private void BuildGlobal(DotNetPublishPlan plan, string? runtime)

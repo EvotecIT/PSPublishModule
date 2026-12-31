@@ -329,11 +329,24 @@ internal static partial class DotNetPublishPlanner
                     SignProfile = t.Publish?.SignProfile,
                     SignOverrides = DotNetPublishSigningProfileResolver.CloneSignPatch(t.Publish?.SignOverrides),
                     Service = CloneServicePackageOptions(t.Publish?.Service),
-                    State = CloneStatePreservationOptions(t.Publish?.State)
+                    State = CloneStatePreservationOptions(t.Publish?.State),
+                    Components = CloneComponentOptions(t.Publish?.Components)
                 }
             })
             .ToArray();
     }
+
+    private static DotNetPublishComponentOptions? CloneComponentOptions(DotNetPublishComponentOptions? options)
+        => options is null
+            ? null
+            : new DotNetPublishComponentOptions
+            {
+                ComponentListPath = options.ComponentListPath,
+                LicensesPath = options.LicensesPath,
+                LicenseTexts = options.LicenseTexts is null
+                    ? null
+                    : new Dictionary<string, string>(options.LicenseTexts, StringComparer.OrdinalIgnoreCase)
+            };
 
     private static Dictionary<string, DotNetPublishStyleOverride>? CloneStyleOverrides(
         Dictionary<string, DotNetPublishStyleOverride>? overrides)

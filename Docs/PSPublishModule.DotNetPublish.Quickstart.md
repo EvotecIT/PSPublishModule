@@ -384,6 +384,27 @@ For service/installer-heavy repos:
 2. then add service/MSI/state primitives,
 3. only replace legacy script logic after parity is validated.
 
+## Component list and license texts
+
+`Publish.Components` describes the packages built into a program, including the .NET runtime of a self-contained or native one:
+
+```json
+"Components": {
+  "ComponentListPath": "mytool.cdx.json",
+  "LicensesPath": "licenses",
+  "LicenseTexts": {
+    "MIT": "Build/Licenses/MIT.txt",
+    "Vendor.Package": "Build/Licenses/Vendor.Package.txt"
+  }
+}
+```
+
+- `ComponentListPath` is a CycloneDX 1.6 file with each package's version, license and SHA-512, and the referenced projects.
+- `LicensesPath` gets one folder per package with the license and notice files from that package, plus `PACKAGES.md`.
+- `LicenseTexts` supplies the text for packages that contain none, by package ID or by SPDX license expression. For an expression, the package's own copyright line goes above the text. Publishing fails when a package has no license text at all.
+
+Everything is read from the restored packages, so a dependency update needs no manual list. The files are written before signing and zipping, so the signed inventory and the ZIP contain them. Data that your own projects embed is not a package; copy its notices with `Content` items in the project.
+
 ## Exact binary dependency notices
 
 Use the notice generator when packaging a native or managed binary outside the regular MacApp packager:

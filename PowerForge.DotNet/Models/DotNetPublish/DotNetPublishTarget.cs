@@ -166,6 +166,12 @@ public sealed class DotNetPublishPublishOptions
     /// Useful for rebuild scenarios where config/data/log/license files should survive deployment.
     /// </summary>
     public DotNetPublishStatePreservationOptions? State { get; set; }
+
+    /// <summary>
+    /// Optional component list and license texts of the packages built into the program.
+    /// Written before signing and zipping, so both cover them.
+    /// </summary>
+    public DotNetPublishComponentOptions? Components { get; set; }
 }
 
 /// <summary>
