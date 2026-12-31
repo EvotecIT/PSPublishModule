@@ -12,6 +12,7 @@ namespace PowerForge.Web.Cli;
 [JsonSerializable(typeof(JsonElement))]
 [JsonSerializable(typeof(bool))]
 [JsonSerializable(typeof(SiteSpec))]
+[JsonSerializable(typeof(WebDocsImportManifest))]
 [JsonSerializable(typeof(ProjectSpec))]
 [JsonSerializable(typeof(WebSitePlan))]
 [JsonSerializable(typeof(WebBuildResult))]
