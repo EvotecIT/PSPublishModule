@@ -1879,7 +1879,7 @@ Notes:
 - Relative links between published guides become site addresses, and heading anchors become the anchors the site renders. Links to anything else in the repository go to its web address at the same ref. `links` maps files that have another page on the site.
 - Images are copied to `<assetsRoot>/<id>` and their addresses rewritten. Code samples and links in them stay as written.
 - `<menuRoot>/<id>.json` receives the grouped menu for theme templates (`data.docs-sets` in the example defaults). Pages carry `meta.docs_set`, `meta.source_url` and, for generated lists, `meta.docs_list`. They are hidden from the collection's automatic menu, except the set's first page.
-- The content and asset folders belong to the task and are replaced on every run; it refuses a folder with files it didn't write. Add them and the menu file to `.gitignore`.
+- The content and asset folders belong to the task and are replaced on every run, with everything in them. It refuses a folder that has files and that no earlier run created. Add them and the menu file to `.gitignore`.
 - Every page gives the search index its headings, commands and names, then its other words, each once. A very long page is cut at the index limit; `split` keeps all of it findable.
 - A listed guide that is missing fails the step. A guide that is neither listed nor in `exclude`, or a link to a heading that doesn't exist, is reported in the step's message.
 

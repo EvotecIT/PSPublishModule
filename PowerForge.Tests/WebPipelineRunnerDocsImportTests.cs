@@ -119,15 +119,105 @@ public sealed class WebPipelineRunnerDocsImportTests
         Assert.Equal("keep", site.Read("content/docs/demo/written-by-hand.md"));
     }
 
+    [Fact]
+    public void RunPipeline_FindsEveryPageAndHeadingALinkMeans()
+    {
+        using var site = new Site();
+        site.Write("source/Docs/A.md", """
+            Before the title.
+
+            # A
+
+            See [limits](B.md?view=1#limits), [a branch](https://github.com/example/demo/blob/release/v1/Docs/B.md#limits) and [setup](#安装).
+
+            ## 安装
+
+            Text.
+            """);
+        site.Write("source/Docs/B.md", """
+            # B
+
+            ## Read
+
+            It has [limits][l] and ![a picture][p].
+
+            ## Limits
+
+            None.
+
+            [l]: #limits
+            [p]: Images/p.svg
+            """);
+        site.Write("source/Docs/Images/p.svg", "svg");
+        site.Write("source/Docs/advanced/New.md", "# New\n");
+
+        var message = site.Run("\"groups\": [{ \"title\": \"All\", \"pages\": [{ \"file\": \"A.md\" }, { \"file\": \"B.md\", \"split\": true }] }]");
+
+        var a = site.Read("content/docs/demo/a.md");
+        Assert.Contains("Before the title.", a, StringComparison.Ordinal);
+        Assert.Contains("[limits](/docs/demo/b/limits/?view=1)", a, StringComparison.Ordinal);
+        Assert.Contains("[a branch](/docs/demo/b/limits/)", a, StringComparison.Ordinal);
+        Assert.Contains("[setup](/docs/demo/a/#安装)", a, StringComparison.Ordinal);
+        var read = site.Read("content/docs/demo/b/read.md");
+        Assert.Contains("[l]: /docs/demo/b/limits/", read, StringComparison.Ordinal);
+        Assert.Contains("[p]: /docs-assets/demo/Docs/Images/p.svg", read, StringComparison.Ordinal);
+        Assert.Contains("Docs/advanced/New.md is neither published nor excluded", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("https://someone:secret@github.com/example/demo.git")]
+    [InlineData("git@github.com:example/demo.git")]
+    [InlineData("ssh://git@github.com/example/demo.git")]
+    public void RunPipeline_PublishesOnlyTheWebAddressOfTheRepository(string repository)
+    {
+        using var site = new Site(repository, destination: null);
+        site.Write("projects/demo/Docs/A.md", "# A\n\nText.\n");
+        site.Run("\"groups\": [{ \"title\": \"All\", \"pages\": [{ \"file\": \"A.md\" }] }]");
+        Assert.Contains("meta.source_url: \"https://github.com/example/demo/blob/v1.0.0/Docs/A.md\"", site.Read("content/docs/demo/a.md"), StringComparison.Ordinal);
+        Assert.Contains("\"https://github.com/example/demo\"", site.Read("data/docs-sets/demo.json"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("![Preview](notes.html)", "as an image")]
+    [InlineData("![Preview][p] and [Download][p]\n\n[p]: p.svg", "its own definition")]
+    public void RunPipeline_RefusesAnImageItCannotPublishRight(string markdown, string reason)
+    {
+        using var site = new Site();
+        site.Write("source/Docs/A.md", "# A\n\n" + markdown + "\n");
+        site.Write("source/Docs/notes.html", "notes");
+        site.Write("source/Docs/p.svg", "svg");
+        var error = Assert.ThrowsAny<Exception>(() => site.Run("\"groups\": [{ \"title\": \"All\", \"pages\": [{ \"file\": \"A.md\" }] }]"));
+        Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RunPipeline_DoesNotFollowASymbolicLinkOutOfTheRepository()
+    {
+        using var site = new Site();
+        site.Write("elsewhere/A.md", "# A\n\nPrivate.\n");
+        try
+        {
+            site.Write("source/Docs/B.md", "# B\n");
+            File.CreateSymbolicLink(site.Path("source/Docs/A.md"), site.Path("elsewhere/A.md"));
+        }
+        catch (Exception exception) when (OperatingSystem.IsWindows() && exception is IOException or UnauthorizedAccessException)
+        {
+            return; // Windows lets only administrators and developer mode create links.
+        }
+        var error = Assert.ThrowsAny<Exception>(() => site.Run("\"groups\": [{ \"title\": \"All\", \"pages\": [{ \"file\": \"A.md\" }] }]"));
+        Assert.Contains("symbolic link", error.Message, StringComparison.Ordinal);
+    }
+
     private sealed class Site : IDisposable
     {
         private readonly string _root = Directory.CreateTempSubdirectory("pf-web-docs-import-").FullName;
 
-        internal Site()
+        internal Site(string repository = "example/demo", string? destination = "./source")
         {
-            Write("site.json", """
+            var folder = destination is null ? string.Empty : $", \"Destination\": \"{destination}\"";
+            Write("site.json", $$"""
                 { "Name": "Test", "BaseUrl": "https://example.com", "ContentRoot": "content",
-                  "Sources": [{ "Slug": "demo", "Repo": "example/demo", "Ref": "v1.0.0", "Destination": "./source" }] }
+                  "Sources": [{ "Slug": "demo", "Repo": "{{repository}}", "Ref": "v1.0.0"{{folder}} }] }
                 """);
             Write("pipeline.json", """
                 { "steps": [{ "task": "docs-import", "config": "./site.json", "manifests": "./libraries/*/docs.json" }] }

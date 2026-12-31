@@ -133,8 +133,11 @@ public static class MarkdownLinkMapper
                 return;
             if (!located)
                 throw new InvalidOperationException($"Cannot safely map Markdown link destination '{url}'.");
-            Replacements[slice.StartOffset] = new Replacement(
-                slice.StartOffset, slice.EndOffsetInclusive - slice.StartOffset + 1, destination);
+            var replacement = new Replacement(slice.StartOffset, slice.EndOffsetInclusive - slice.StartOffset + 1, destination);
+            // A reference definition is written once, so its uses can't lead to different places.
+            if (Replacements.TryGetValue(slice.StartOffset, out var other) && other != replacement)
+                throw new InvalidOperationException($"A link and an image share the reference definition of '{url}' and need different addresses. Give each its own definition.");
+            Replacements[slice.StartOffset] = replacement;
         }
     }
 

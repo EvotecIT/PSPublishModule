@@ -142,6 +142,27 @@ internal static class MarkdownRenderer
         });
     }
 
+    /// <summary>Gives a heading, as encoded text without tags, an ID that the page doesn't use yet.</summary>
+    internal static string CreateHeadingId(string text, HashSet<string> usedIds)
+    {
+        var baseId = Slugify(text);
+        if (string.IsNullOrEmpty(baseId))
+        {
+            // Retain the established ASCII anchors where possible;
+            // all-non-Latin headings still need a usable anchor.
+            baseId = System.Text.RegularExpressions.Regex.Replace(
+                System.Net.WebUtility.HtmlDecode(text).Trim().ToLowerInvariant(), @"[^\p{L}\p{N}\p{M}\s-]", string.Empty);
+            baseId = System.Text.RegularExpressions.Regex.Replace(baseId, @"\s+", "-").Trim('-');
+        }
+        if (string.IsNullOrEmpty(baseId))
+            baseId = "heading";
+        var id = baseId;
+        var suffix = 2;
+        while (!usedIds.Add(id))
+            id = $"{baseId}-{suffix++}";
+        return id;
+    }
+
     internal static string InjectHeadingIds(string html)
     {
         if (string.IsNullOrWhiteSpace(html))
@@ -169,21 +190,7 @@ internal static class MarkdownRenderer
                 var id = string.Empty;
                 if (!hasId)
                 {
-                    var baseId = Slugify(text);
-                    if (string.IsNullOrEmpty(baseId))
-                    {
-                        // Retain the established ASCII anchors where possible;
-                        // all-non-Latin headings still need a usable anchor.
-                        baseId = System.Text.RegularExpressions.Regex.Replace(
-                            System.Net.WebUtility.HtmlDecode(text).Trim().ToLowerInvariant(), @"[^\p{L}\p{N}\p{M}\s-]", string.Empty);
-                        baseId = System.Text.RegularExpressions.Regex.Replace(baseId, @"\s+", "-").Trim('-');
-                    }
-                    if (string.IsNullOrEmpty(baseId))
-                        baseId = "heading";
-                    id = baseId;
-                    var suffix = 2;
-                    while (!usedIds.Add(id))
-                        id = $"{baseId}-{suffix++}";
+                    id = CreateHeadingId(text, usedIds);
                 }
                 var attrsWithId = hasId
                     ? attrs

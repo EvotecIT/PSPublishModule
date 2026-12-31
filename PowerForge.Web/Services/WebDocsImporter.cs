@@ -56,13 +56,13 @@ public static partial class WebDocsImporter
         private readonly string _assetsRoute = "/" + options.AssetsRoute.Trim('/') + "/";
         private readonly List<string> _warnings = new();
         private readonly Dictionary<string, Guide> _guides = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, string> _images = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> _images = new(StringComparer.Ordinal);
         private int _pages;
 
         internal WebDocsImportResult Run()
         {
             Validate();
-            var docsRoot = Resolve(_manifest.Folder);
+            var docsRoot = ResolveSource(_manifest.Folder);
             if (!Directory.Exists(docsRoot))
                 throw new DirectoryNotFoundException($"docs-import: '{_manifest.Id}' has no folder '{_manifest.Folder}' in {_sourceRoot}.");
 
@@ -77,9 +77,9 @@ public static partial class WebDocsImporter
                 throw new InvalidOperationException($"docs-import: two guides of '{_manifest.Id}' use the address '{duplicate.Key}'.");
 
             var excluded = _manifest.Exclude.Select(file => Combine(_manifest.Folder, file)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var file in Directory.EnumerateFiles(docsRoot, "*.md", SearchOption.TopDirectoryOnly).Order(StringComparer.Ordinal))
+            foreach (var file in Directory.EnumerateFiles(docsRoot, "*.md", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }).Order(StringComparer.Ordinal))
             {
-                var path = Combine(_manifest.Folder, Path.GetFileName(file));
+                var path = Combine(_manifest.Folder, Path.GetRelativePath(docsRoot, file));
                 if (!_guides.ContainsKey(path) && !excluded.Contains(path))
                     _warnings.Add($"{path} is neither published nor excluded.");
             }
@@ -94,7 +94,7 @@ public static partial class WebDocsImporter
             {
                 var target = Path.Combine(options.AssetsRoot, image.Value.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.Copy(Resolve(image.Key), target, overwrite: true);
+                File.Copy(ResolveSource(image.Key), target, overwrite: true);
             }
             WriteMenu();
             return new WebDocsImportResult { Pages = _pages, Images = _images.Count, Warnings = _warnings.ToArray() };
@@ -117,7 +117,7 @@ public static partial class WebDocsImporter
         private Guide Read(WebDocsImportPage page)
         {
             var guide = new Guide { Page = page, RepositoryPath = Combine(_manifest.Folder, page.File) };
-            var file = Resolve(guide.RepositoryPath);
+            var file = ResolveSource(guide.RepositoryPath);
             if (!File.Exists(file))
                 throw new FileNotFoundException($"docs-import: '{_manifest.Id}' lists '{page.File}', which the source doesn't have.", file);
             guide.Slug = string.IsNullOrWhiteSpace(page.Slug) ? MarkdownRenderer.Slugify(Path.GetFileNameWithoutExtension(page.File)) : page.Slug.Trim();
@@ -132,11 +132,15 @@ public static partial class WebDocsImporter
             guide.Title = !string.IsNullOrWhiteSpace(page.Title) ? page.Title : first?.Text ?? Path.GetFileNameWithoutExtension(page.File).Replace('-', ' ');
 
             // The layout shows the title, so the first heading isn't repeated in the body.
-            var bodyStart = first is null ? 0 : first.Line + first.Lines;
-            headings = headings.Where(heading => heading.Line >= bodyStart).ToList();
+            if (first is not null)
+            {
+                Array.Fill(lines, string.Empty, first.Line, first.Lines);
+                headings.Remove(first);
+            }
             var starts = page.Split ? headings.Where(static heading => heading.Level == 2).ToList() : new List<Heading>();
             var leadEnd = starts.Count > 0 ? starts[0].Line : lines.Length;
-            guide.Lead = Join(lines, bodyStart, leadEnd);
+            var definitions = starts.Count > 0 ? ReadDefinitions(lines) : [];
+            guide.Lead = AddDefinitions(Join(lines, 0, leadEnd), definitions);
             guide.Description = !string.IsNullOrWhiteSpace(page.Description) ? page.Description : Describe(guide.Lead, guide.Title);
 
             var github = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -158,8 +162,9 @@ public static partial class WebDocsImporter
                 var body = lines[(start.Line + start.Lines)..end];
                 foreach (var heading in inner.Where(static heading => heading.Level > 2 && heading.IsAtx))
                     body[heading.Line - start.Line - start.Lines] = RemoveOneMarker(body[heading.Line - start.Line - start.Lines]);
-                section.Markdown = Join(body, 0, body.Length);
-                section.Description = Describe(section.Markdown, section.Title);
+                var text = Join(body, 0, body.Length);
+                section.Markdown = AddDefinitions(text, definitions);
+                section.Description = Describe(text, section.Title);
                 guide.Anchors[GitHubAnchor(start.Text, github)] = section.Url;
                 AddAnchors(guide, inner, section.Url, github);
                 guide.Sections.Add(section);
@@ -173,11 +178,8 @@ public static partial class WebDocsImporter
             var used = new HashSet<string>(StringComparer.Ordinal);
             foreach (var heading in headings)
             {
-                var id = MarkdownRenderer.Slugify(WebUtility.HtmlEncode(heading.Text));
-                var unique = id;
-                for (var suffix = 2; !used.Add(unique); suffix++)
-                    unique = $"{id}-{suffix}";
-                guide.Anchors[GitHubAnchor(heading.Text, github)] = url + "#" + unique;
+                var id = MarkdownRenderer.CreateHeadingId(WebUtility.HtmlEncode(heading.Text), used);
+                guide.Anchors[GitHubAnchor(heading.Text, github)] = url + "#" + id;
             }
         }
 
@@ -292,13 +294,17 @@ public static partial class WebDocsImporter
             else if (path.StartsWith(_repository + "/blob/", StringComparison.OrdinalIgnoreCase) || path.StartsWith(_repository + "/tree/", StringComparison.OrdinalIgnoreCase))
             {
                 // A full link to a file of the same repository, on whatever branch, is treated like a relative one when the site has that page.
-                var rest = path[(_repository.Length + "/blob/".Length)..];
-                var slash = rest.IndexOf('/', StringComparison.Ordinal);
-                if (slash < 0)
-                    return null;
-                target = Uri.UnescapeDataString(rest[(slash + 1)..]);
-                if (!_guides.ContainsKey(target) && FindLink(target) is null)
-                    return null;
+                // A branch name can contain slashes, so the path is the longest ending that the site knows.
+                var rest = Uri.UnescapeDataString(path[(_repository.Length + "/blob/".Length)..]);
+                do
+                {
+                    var slash = rest.IndexOf('/', StringComparison.Ordinal);
+                    if (slash < 0)
+                        return null;
+                    rest = rest[(slash + 1)..];
+                }
+                while (!_guides.ContainsKey(rest) && FindLink(rest) is null);
+                target = rest;
             }
             else if (path.StartsWith('/') || path.StartsWith('\\') || SchemePattern().IsMatch(path))
             {
@@ -313,25 +319,28 @@ public static partial class WebDocsImporter
                 return Anchor(linked, suffix, guide);
             if (FindLink(target) is { } mapped)
                 return mapped + suffix;
-            var local = Resolve(target);
             if (isImage)
             {
+                if (!ImageExtensions.Contains(Path.GetExtension(target)))
+                    throw new InvalidOperationException($"docs-import: '{guide.RepositoryPath}' shows '{url}' as an image, which it isn't.");
+                var local = ResolveSource(target);
                 if (!File.Exists(local))
                     throw new FileNotFoundException($"docs-import: '{guide.RepositoryPath}' shows '{url}', which the source doesn't have.", local);
                 _images[target] = target;
                 return _assetsRoute + string.Join('/', target.Split('/').Select(Uri.EscapeDataString)) + suffix;
             }
-            return (path.EndsWith('/') || Directory.Exists(local) ? Tree(target) : Blob(target)) + suffix;
+            return (path.EndsWith('/') || Directory.Exists(Resolve(target)) ? Tree(target) : Blob(target)) + suffix;
         }
 
         private string Anchor(Guide linked, string suffix, Guide from)
         {
-            if (!suffix.StartsWith('#'))
+            var hash = suffix.IndexOf('#', StringComparison.Ordinal);
+            if (hash < 0)
                 return linked.Url + suffix;
-            if (linked.Anchors.TryGetValue(Uri.UnescapeDataString(suffix[1..]), out var address))
-                return address;
+            if (linked.Anchors.TryGetValue(Uri.UnescapeDataString(suffix[(hash + 1)..]), out var address))
+                return address.IndexOf('#', StringComparison.Ordinal) is var at and >= 0 ? address.Insert(at, suffix[..hash]) : address + suffix[..hash];
             _warnings.Add($"{from.RepositoryPath} links to {linked.RepositoryPath}{suffix}, which has no such heading.");
-            return linked.Url;
+            return linked.Url + suffix[..hash];
         }
 
         private string? FindLink(string target)
@@ -363,6 +372,19 @@ public static partial class WebDocsImporter
         private static string EscapePath(string path) => string.Join('/', path.Trim('/').Split('/').Select(Uri.EscapeDataString));
 
         private string Resolve(string repositoryPath) => Path.Combine(_sourceRoot, repositoryPath.Replace('/', Path.DirectorySeparatorChar));
+
+        // A link in the repository could lead to a file elsewhere on this computer, which must not be published.
+        private string ResolveSource(string repositoryPath)
+        {
+            var path = _sourceRoot;
+            foreach (var part in repositoryPath.Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                path = Path.Combine(path, part);
+                if (new FileInfo(path).LinkTarget is not null)
+                    throw new InvalidOperationException($"docs-import: '{repositoryPath}' is behind a symbolic link, which isn't followed.");
+            }
+            return path;
+        }
 
         // Joins repository paths and refuses one that leaves the repository.
         private static string Combine(string folder, string path)
@@ -412,6 +434,30 @@ public static partial class WebDocsImporter
                 return new Heading(heading.Level, PlainText(heading.Text), span.StartLine - 1, span.EndLine - span.StartLine + 1, heading.OpeningMarkerSourceSpan.HasValue);
             })
             .ToList();
+    }
+
+    // Reference links can be defined anywhere in a guide. Each page of a split guide needs those it uses.
+    private static List<(string Label, string Line)> ReadDefinitions(string[] lines)
+    {
+        var definitions = new List<(string, string)>();
+        var fence = false;
+        foreach (var line in lines)
+        {
+            var start = line.TrimStart();
+            if (start.StartsWith("```", StringComparison.Ordinal) || start.StartsWith("~~~", StringComparison.Ordinal))
+                fence = !fence;
+            else if (!fence && DefinitionPattern().Match(line) is { Success: true } match)
+                definitions.Add((match.Groups["label"].Value, line));
+        }
+        return definitions;
+    }
+
+    private static string AddDefinitions(string markdown, List<(string Label, string Line)> definitions)
+    {
+        var missing = definitions.Where(definition =>
+            markdown.Contains($"[{definition.Label}]", StringComparison.OrdinalIgnoreCase) &&
+            !markdown.Contains(definition.Line, StringComparison.Ordinal)).Select(static definition => definition.Line).ToArray();
+        return missing.Length == 0 ? markdown : markdown + "\n\n" + string.Join('\n', missing);
     }
 
     private static string Join(string[] lines, int start, int end) => string.Join('\n', lines[start..end]).Trim('\n');
@@ -500,6 +546,11 @@ public static partial class WebDocsImporter
         var index = url.IndexOfAny(['#', '?']);
         return index < 0 ? (url, string.Empty) : (url[..index], url[index..]);
     }
+
+    private static readonly HashSet<string> ImageExtensions = new(StringComparer.OrdinalIgnoreCase) { ".svg", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif" };
+
+    [GeneratedRegex(@"^ {0,3}\[(?<label>[^\]^][^\]]*)\]:\s*\S")]
+    private static partial Regex DefinitionPattern();
 
     [GeneratedRegex("^[a-z0-9]+(?:-[a-z0-9]+)*$")]
     private static partial Regex SlugPattern();

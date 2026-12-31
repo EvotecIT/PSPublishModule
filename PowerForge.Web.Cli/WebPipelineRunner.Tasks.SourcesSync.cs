@@ -46,14 +46,7 @@ internal static partial class WebPipelineRunner
             if (selectedSourceSlugs.Count > 0 && !selectedSourceSlugs.Contains(normalizedSlug))
                 continue;
 
-            var destinationValue = string.IsNullOrWhiteSpace(source.Destination)
-                ? null
-                : source.Destination!.Trim();
-            if (string.IsNullOrWhiteSpace(destinationValue))
-            {
-                var projectsRoot = string.IsNullOrWhiteSpace(spec.ProjectsRoot) ? "projects" : spec.ProjectsRoot!;
-                destinationValue = Path.Combine(projectsRoot, slug);
-            }
+            var destinationValue = GetSourceDestination(spec, source, slug);
 
             var destinationFull = Path.GetFullPath(Path.IsPathRooted(destinationValue)
                 ? destinationValue
@@ -152,6 +145,11 @@ internal static partial class WebPipelineRunner
             .Where(static slug => !string.IsNullOrWhiteSpace(slug))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
+
+    private static string GetSourceDestination(SiteSpec spec, SourceRepoSpec source, string slug) =>
+        !string.IsNullOrWhiteSpace(source.Destination)
+            ? source.Destination.Trim()
+            : Path.Combine(string.IsNullOrWhiteSpace(spec.ProjectsRoot) ? "projects" : spec.ProjectsRoot, slug);
 
     private static string InferRepoSlug(string repo)
     {

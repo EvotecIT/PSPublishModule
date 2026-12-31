@@ -35,13 +35,11 @@ internal static partial class WebPipelineRunner
                 throw new InvalidOperationException($"docs-import: two manifests use the id '{manifest.Id}'.");
             var source = (spec.Sources ?? []).FirstOrDefault(item => string.Equals(item.Slug, manifest.Source, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InvalidOperationException($"docs-import: '{manifest.Id}' names the source '{manifest.Source}', which is not in Sources of {specPath}.");
-            if (string.IsNullOrWhiteSpace(source.Destination))
-                throw new InvalidOperationException($"docs-import: the source '{manifest.Source}' needs a Destination.");
 
             var result = WebDocsImporter.Import(new WebDocsImportOptions
             {
                 Manifest = manifest,
-                SourceRoot = Path.Combine(siteRoot, source.Destination),
+                SourceRoot = Path.Combine(siteRoot, GetSourceDestination(spec, source, source.Slug!.Trim())),
                 RepositoryUrl = DocsImportRepositoryUrl(source),
                 Ref = source.Ref ?? string.Empty,
                 ContentRoot = Path.Combine(ResolvePath(baseDir, contentRoot)!, manifest.Id),
@@ -62,6 +60,13 @@ internal static partial class WebPipelineRunner
         var repo = source.Repo.Trim().TrimEnd('/');
         if (repo.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
             repo = repo[..^4];
+        // git@host:owner/name
+        if (!repo.Contains("://", StringComparison.Ordinal) && repo.IndexOf('@', StringComparison.Ordinal) is var at and >= 0 &&
+            repo.IndexOf(':', at) is var colon and > 0)
+            return $"https://{repo[(at + 1)..colon]}/{repo[(colon + 1)..].TrimStart('/')}";
+        // The address is published with every page, so a user name or password in it stays out.
+        if (Uri.TryCreate(repo, UriKind.Absolute, out var uri))
+            return uri.Scheme == "ssh" ? $"https://{uri.Host}{uri.AbsolutePath}" : $"{uri.Scheme}://{uri.Authority}{uri.AbsolutePath}";
         return repo.Contains("://", StringComparison.Ordinal)
             ? repo
             : (string.IsNullOrWhiteSpace(source.RepoBaseUrl) ? "https://github.com" : source.RepoBaseUrl.TrimEnd('/')) + "/" + repo;
