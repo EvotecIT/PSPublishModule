@@ -56,6 +56,7 @@
         { "$ref": "#/$defs/DoctorStep" },
         { "$ref": "#/$defs/MarkdownFixStep" },
         { "$ref": "#/$defs/DocsSyncStep" },
+        { "$ref": "#/$defs/DocsImportStep" },
         { "$ref": "#/$defs/ApiDocsStep" },
         { "$ref": "#/$defs/XrefMergeStep" },
         { "$ref": "#/$defs/ChangelogStep" },
@@ -381,6 +382,30 @@
         "apply": { "type": "boolean", "default": false, "description": "Write updates instead of failing on stale blocks." }
       },
       "required": ["task", "config"]
+    },
+    "DocsImportStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task": { "const": "docs-import" },
+        "id": { "type": "string" },
+        "dependsOn": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }] },
+        "splitPhase": { "$ref": "#/$defs/SplitPhase" },
+        "mode": { "type": "string" },
+        "modes": { "type": "array", "items": { "type": "string" } },
+        "onlyModes": { "type": "array", "items": { "type": "string" } },
+        "only-modes": { "type": "array", "items": { "type": "string" } },
+        "skipModes": { "type": "array", "items": { "type": "string" } },
+        "skip-modes": { "type": "array", "items": { "type": "string" } },
+        "config": { "type": "string", "description": "Path to site.json, whose Sources name the repositories, refs and local folders." },
+        "manifests": { "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }], "description": "Documentation set manifests. One * may stand for a folder name." },
+        "contentRoot": { "type": "string", "default": "./content/docs" },
+        "assetsRoot": { "type": "string", "default": "./static/docs-assets" },
+        "menuRoot": { "type": "string", "default": "./data/docs-sets" },
+        "route": { "type": "string", "default": "/docs/" },
+        "assetsRoute": { "type": "string", "default": "/docs-assets/" }
+      },
+      "required": ["task", "config", "manifests"]
     },
     "MarkdownFixStep": {
       "type": "object",

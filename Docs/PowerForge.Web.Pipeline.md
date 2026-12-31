@@ -1829,6 +1829,59 @@ Notes:
 - `failOnMissingSource`, `failOnMissingApiSource`, and `failOnMissingExamplesSource` allow strict CI enforcement.
 - Writes machine-readable summary JSON with synced/skipped counts and missing source paths.
 
+#### docs-import
+Publishes selected guides of a repository as a documentation set with its own grouped menu. Use it when a library keeps
+its guides in its repository and the site should show the user guides, in a chosen order, without copying them into the
+site's repository. `project-docs-sync` copies whole folders for every project of a catalog; `docs-import` publishes a list.
+
+```json
+[
+  { "task": "sources-sync", "id": "fetch-docs", "config": "./site.json" },
+  { "task": "docs-import", "id": "import-docs", "dependsOn": "fetch-docs", "config": "./site.json", "manifests": "./libraries/*/docs.json" }
+]
+```
+
+The repository, its ref and the local folder come from `Sources` in `site.json`. Pin `Ref` to a release tag so the guides
+describe the released version:
+
+```json
+"Sources": [
+  { "Slug": "exampleproduct", "Repo": "ExampleOrg/ExampleProduct", "Ref": "v2.1.0", "Destination": "./_temp/docs/exampleproduct", "Depth": 1 }
+]
+```
+
+The manifest names the guides:
+
+```json
+{
+  "id": "exampleproduct",
+  "source": "exampleproduct",
+  "folder": "Docs",
+  "title": "ExampleProduct documentation",
+  "description": "Guides for ExampleProduct.",
+  "exclude": ["Roadmap.md"],
+  "links": { "Module/Docs/*.md": "/api/powershell/exampleproduct/{name}/" },
+  "groups": [
+    {
+      "title": "Start here",
+      "pages": [
+        { "file": "First-Run.md" },
+        { "file": "Feature-Guide.md", "menuTitle": "All features", "split": true }
+      ]
+    }
+  ]
+}
+```
+
+Notes:
+- Each guide becomes `<contentRoot>/<id>/<slug>.md`. The first heading becomes the page title, and the first sentence the description, unless the manifest sets `title` or `description`. `slug` defaults to the file name.
+- `split: true` publishes each second-level section on its own page under the guide, with its headings moved up one level, and keeps a first page that lists the sections. Links to a section's heading lead to its new page.
+- Relative links between published guides become site addresses, and heading anchors become the anchors the site renders. Links to anything else in the repository go to its web address at the same ref. `links` maps files that have another page on the site.
+- Images are copied to `<assetsRoot>/<id>` and their addresses rewritten. Code samples and links in them stay as written.
+- `<menuRoot>/<id>.json` receives the grouped menu for theme templates (`data.docs-sets` in the example defaults). Pages carry `meta.docs_set`, `meta.source_url` and, for generated lists, `meta.docs_list`. They are hidden from the collection's automatic menu, except the set's first page.
+- The content and asset folders belong to the task and are replaced on every run; it refuses a folder with files it didn't write. Add them and the menu file to `.gitignore`.
+- A listed guide that is missing fails the step. A guide that is neither listed nor in `exclude`, or a link to a heading that doesn't exist, is reported in the step's message.
+
 #### overlay
 Copies a static overlay directory into another (useful for Blazor outputs).
 ```json

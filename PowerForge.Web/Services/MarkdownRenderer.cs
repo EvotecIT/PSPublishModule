@@ -543,7 +543,7 @@ internal static class MarkdownRenderer
         return MultiWhitespaceRegex.Replace(lastSegment, " ").Trim();
     }
 
-    private static string Slugify(string text)
+    internal static string Slugify(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
         var lower = text.Trim().ToLowerInvariant();
