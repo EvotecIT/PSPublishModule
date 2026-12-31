@@ -175,6 +175,12 @@ public sealed class NewConfigurationDotNetTargetCommand : PSCmdlet
     public DotNetPublishStatePreservationOptions? State { get; set; }
 
     /// <summary>
+    /// Optional component list and license texts of the packages built into the program.
+    /// </summary>
+    [Parameter]
+    public DotNetPublishComponentOptions? Components { get; set; }
+
+    /// <summary>
     /// Emits a <see cref="DotNetPublishTarget"/> object.
     /// </summary>
     protected override void ProcessRecord()
@@ -211,7 +217,8 @@ public sealed class NewConfigurationDotNetTargetCommand : PSCmdlet
                 ReadyToRun = ReadyToRun,
                 Sign = Sign,
                 Service = Service,
-                State = State
+                State = State,
+                Components = Components
             }
         };
 
