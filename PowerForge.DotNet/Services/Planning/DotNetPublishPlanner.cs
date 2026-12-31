@@ -90,6 +90,13 @@ internal static partial class DotNetPublishPlanner
                 throw new ArgumentException(
                     $"Publish.RenameTo for '{t.Name}' must be a file name without folders: '{t.Publish.RenameTo}'.",
                     nameof(spec));
+            foreach (string? path in new[] { t.Publish.Components?.ComponentListPath, t.Publish.Components?.LicensesPath })
+            {
+                if (!string.IsNullOrWhiteSpace(path) && !DotNetPublishComponents.IsInsideOutput(path!))
+                    throw new ArgumentException(
+                        $"Publish.Components for '{t.Name}' must name paths inside the publish output: '{path}'.",
+                        nameof(spec));
+            }
 
             var resolvedProjectPath = ResolveTargetProjectPath(projectRoot, t, projectCatalog);
             if (!File.Exists(resolvedProjectPath))
@@ -145,7 +152,8 @@ internal static partial class DotNetPublishPlanner
                 SignProfile = t.Publish.SignProfile,
                 SignOverrides = DotNetPublishSigningProfileResolver.CloneSignPatch(t.Publish.SignOverrides),
                 Service = CloneServicePackageOptions(t.Publish.Service),
-                State = NormalizeStatePreservationOptions(t.Name.Trim(), t.Publish.State)
+                State = NormalizeStatePreservationOptions(t.Name.Trim(), t.Publish.State),
+                Components = CloneComponentOptions(t.Publish.Components)
             };
 
             targets.Add(new DotNetPublishTargetPlan

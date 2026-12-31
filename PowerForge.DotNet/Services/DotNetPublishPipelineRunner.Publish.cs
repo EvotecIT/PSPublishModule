@@ -88,6 +88,7 @@ public sealed partial class DotNetPublishPipelineRunner
                 publishDir,
                 reservationOwner,
                 inputSnapshot?.TargetsPath);
+            KeepNativeAotInProject(publishArgs, plan, target, tfm, rid, style);
 
             _logger.Info($"Publishing {target.Name} ({rid}) -> {publishDir}");
             provenanceLease?.ValidateUnchanged();
@@ -99,6 +100,9 @@ public sealed partial class DotNetPublishPipelineRunner
 
             if (!string.IsNullOrWhiteSpace(target.Publish.RenameTo))
                 RenameMainExecutable(publishDir, rid, target.Publish.RenameTo!.Trim(), target.ExecutableIdentities);
+
+            if (target.Publish.Components is not null)
+                WriteComponents(plan, target, tfm, rid, style, publishDir);
 
             if (target.Publish.UseStaging)
             {
