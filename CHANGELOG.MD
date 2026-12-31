@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### What's Changed
+- Installers that keep a service's settings on upgrade save whether it was running before Windows Installer stops it. Before, the saved state was always "Stopped", so an installer that restores it left the service stopped.
 - .NET publish can write a CycloneDX component list and the license texts of every package built into a program, including the .NET runtime of a native one. Set `Publish.Components`; publishing fails when a package has no license text.
 - .NET publish builds native (`AotSpeed`, `AotSize`) programs that reference libraries for .NET Standard or .NET Framework too, when the project sets `PublishAot` itself.
 - `powerforge agent-plugin` can name the host environment variables a plugin's STDIO server needs, in `extensions.com.openai.mcpEnvironmentVariables` of `plugin.json`. Codex starts plugin servers with a reduced environment, so a server that reads its settings from a variable stopped at startup there.

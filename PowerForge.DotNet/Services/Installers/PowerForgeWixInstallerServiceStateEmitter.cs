@@ -61,9 +61,10 @@ internal static partial class PowerForgeWixInstallerServiceScriptEmitter
             new XAttribute("After", setStopId), new XAttribute("Condition", stopCondition)));
     }
 
+    // A paused or starting service counts as running: Windows Installer stops it next, and it should run again afterwards.
     private static string BuildStateBackupCommand(PowerForgeInstallerServiceComponent service, string backupPath)
-        => BuildPowerShellCommand(service, "state backup", "$s=(gsv '" + EscapePowerShellSingleQuoted(service.ServiceName) +
-            "' -ea Stop).Status;if($s-notin'Stopped','Running'){throw 'Busy'};$s|Out-File '" +
+        => BuildPowerShellCommand(service, "state backup", "$s=if((gsv '" + EscapePowerShellSingleQuoted(service.ServiceName) +
+            "' -ea Stop).Status-like'Stop*'){'Stopped'}else{'Running'};$s|Out-File '" +
             EscapePowerShellSingleQuoted(backupPath) + ".s' -NoN -NoC -ea Stop");
 
     private static string BuildStateRestoreCommand(PowerForgeInstallerServiceComponent service, string backupPath)

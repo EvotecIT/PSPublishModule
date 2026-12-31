@@ -268,7 +268,7 @@ public sealed class PowerForgeInstallerAuthoringTests
             (string?)e.Attribute("Before") == "ServiceComponent.StopService"));
         Assert.NotNull(sequenceRows.SingleOrDefault(e =>
             (string?)e.Attribute("Action") == "ServiceComponent.StopService" &&
-            (string?)e.Attribute("Before") == "InstallFiles"));
+            (string?)e.Attribute("Before") == "StopServices"));
         Assert.NotNull(sequenceRows.SingleOrDefault(e =>
             (string?)e.Attribute("Action") == "ServiceComponent.InstallService" &&
             (string?)e.Attribute("Before") == "ServiceComponent.SetCleanupCommand"));
@@ -1008,17 +1008,17 @@ public sealed class PowerForgeInstallerAuthoringTests
     }
 
     [Theory]
-    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecute, "InstallFiles")]
-    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecuteAgain, "InstallFiles")]
-    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallFinalize, "InstallFiles")]
+    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecute, "StopServices")]
+    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecuteAgain, "StopServices")]
+    [InlineData(PowerForgeInstallerMajorUpgradeSchedule.AfterInstallFinalize, "StopServices")]
     public void EmitSource_SequencesUpgradePreparationBeforeDestructiveUpgradeWork(
         PowerForgeInstallerMajorUpgradeSchedule schedule,
         string expectedAnchor)
     {
         var definition = CreateSimpleFileInstaller(Path.Combine(Path.GetTempPath(), "payload.txt"));
-        definition.Product.MajorUpgradeSchedule = schedule;
         definition.Components.Clear();
         AddScriptService(definition, "ServiceComponent");
+        definition.Product.MajorUpgradeSchedule = schedule;
 
         var xml = new PowerForgeWixInstallerSourceEmitter().EmitSource(definition);
         var doc = XDocument.Parse(xml);
