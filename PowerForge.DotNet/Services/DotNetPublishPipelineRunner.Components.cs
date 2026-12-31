@@ -2,6 +2,8 @@ namespace PowerForge;
 
 public sealed partial class DotNetPublishPipelineRunner
 {
+    private const string NativeAotArgument = "/p:PublishAot=true";
+
     private void WriteComponents(
         DotNetPublishPlan plan,
         DotNetPublishTargetPlan target,
@@ -54,13 +56,44 @@ public sealed partial class DotNetPublishPipelineRunner
         string runtime,
         DotNetPublishStyle style)
     {
-        const string argument = "/p:PublishAot=true";
-        if (publishArguments.Contains(argument) &&
-            EvaluatePublishProperty(plan, target, framework, runtime, style, "PublishAot").Equals("true", StringComparison.OrdinalIgnoreCase))
-        {
-            publishArguments.Remove(argument);
-        }
+        if (publishArguments.Contains(NativeAotArgument) && ProjectSetsNativeAot(plan, target, framework, runtime, style))
+            publishArguments.Remove(NativeAotArgument);
     }
+
+    /// <summary>Does the same for a restore, which one project can share between several targets and styles.</summary>
+    private void KeepNativeAotInProject(
+        List<string> restoreArguments,
+        DotNetPublishPlan plan,
+        string projectPath,
+        string framework,
+        string runtime)
+    {
+        if (!restoreArguments.Contains(NativeAotArgument)) return;
+
+        var native = plan.Targets
+            .Where(target => string.Equals(target.ProjectPath, projectPath, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(target => (target.RestoreCombinations is { Length: > 0 } ? target.RestoreCombinations : target.Combinations ?? Array.Empty<DotNetPublishTargetCombination>())
+                .Where(combination => combination.Style is DotNetPublishStyle.AotSpeed or DotNetPublishStyle.AotSize)
+                .Where(combination => string.Equals(combination.Runtime, runtime, StringComparison.OrdinalIgnoreCase))
+                .Where(combination => string.Equals(combination.Framework, framework, StringComparison.OrdinalIgnoreCase))
+                .Select(combination => (Target: target, combination.Style)))
+            .Distinct()
+            .ToArray();
+        if (native.Length > 0 && native.All(item => ProjectSetsNativeAot(plan, item.Target, framework, runtime, item.Style)))
+            restoreArguments.Remove(NativeAotArgument);
+    }
+
+    private bool ProjectSetsNativeAot(
+        DotNetPublishPlan plan,
+        DotNetPublishTargetPlan target,
+        string framework,
+        string runtime,
+        DotNetPublishStyle style)
+        // A value from the configuration would answer for the project, and it is there on purpose.
+        => !BuildPublishMsBuildProperties(plan, target, framework, runtime, style).Keys
+               .Contains("PublishAot", StringComparer.OrdinalIgnoreCase) &&
+           EvaluatePublishProperty(plan, target, framework, runtime, style, "PublishAot")
+               .Equals("true", StringComparison.OrdinalIgnoreCase);
 
     private string EvaluatePublishProperty(
         DotNetPublishPlan plan,

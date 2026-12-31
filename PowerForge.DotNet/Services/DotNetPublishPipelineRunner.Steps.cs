@@ -36,7 +36,9 @@ public sealed partial class DotNetPublishPipelineRunner
                 var label = string.IsNullOrWhiteSpace(framework) ? runtimeValue : $"{runtimeValue}, {framework}";
                 _logger.Info($"Restore ({label}) -> {request.ProjectPath}");
 
-                _processExecutor.RunDotnet(workDir, BuildRestoreArguments(plan, request.ProjectPath, runtimeValue, framework), plan.EnvironmentVariables);
+                var restoreArguments = BuildRestoreArguments(plan, request.ProjectPath, runtimeValue, framework);
+                KeepNativeAotInProject(restoreArguments, plan, request.ProjectPath, framework, runtimeValue);
+                _processExecutor.RunDotnet(workDir, restoreArguments, plan.EnvironmentVariables);
             }
 
             return;

@@ -20,6 +20,7 @@ internal static class DotNetPublishComponents
         internal string Version = string.Empty;
         internal string Folder = string.Empty;
         internal string? LicenseExpression;
+        internal string? LicenseFile;
         internal string? LicenseUrl;
         internal string? ProjectUrl;
         internal string Copyright = string.Empty;
@@ -41,8 +42,9 @@ internal static class DotNetPublishComponents
             throw new InvalidOperationException($"Publish.Components needs the restore result, which is missing: {assetsFile}");
 
         using JsonDocument assets = JsonDocument.Parse(File.ReadAllText(assetsFile));
-        JsonElement target = FindTarget(assets.RootElement, framework, runtime, assetsFile);
-        Package[] packages = ReadPackages(assets.RootElement, target, framework, runtime, style);
+        JsonProperty restored = FindFramework(assets.RootElement, framework, assetsFile);
+        JsonElement target = FindTarget(assets.RootElement, framework, restored.Name, runtime, assetsFile);
+        Package[] packages = ReadPackages(assets.RootElement, target, restored.Value, runtime, style);
         string[] projects = target.EnumerateObject()
             .Where(item => TypeOf(item.Value) == "project")
             .Select(item => item.Name)
@@ -55,14 +57,38 @@ internal static class DotNetPublishComponents
             WriteComponentList(ResolveOutputPath(outputDirectory, options.ComponentListPath!), packages, projects, programName, programVersion, runtime);
     }
 
-    private static JsonElement FindTarget(JsonElement assets, string framework, string runtime, string assetsFile)
+    private static JsonProperty FindFramework(JsonElement assets, string framework, string assetsFile)
+    {
+        JsonProperty[] frameworks = assets.GetProperty("project").GetProperty("frameworks").EnumerateObject().ToArray();
+        // Some SDKs name net10.0-windows with its default platform version, net10.0-windows7.0.
+        var withPlatformVersion = new Regex("^" + Regex.Escape(framework) + "[0-9.]+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        bool hasPlatform = framework.IndexOf('-') >= 0;
+        var rules = new Func<JsonProperty, bool>[]
+        {
+            item => item.Name.Equals(framework, StringComparison.OrdinalIgnoreCase),
+            item => item.Value.TryGetProperty("targetAlias", out JsonElement alias) &&
+                    string.Equals(alias.GetString(), framework, StringComparison.OrdinalIgnoreCase),
+            item => hasPlatform && withPlatformVersion.IsMatch(item.Name),
+            _ => frameworks.Length == 1
+        };
+        foreach (Func<JsonProperty, bool> rule in rules)
+        {
+            JsonProperty[] matches = frameworks.Where(rule).ToArray();
+            if (matches.Length == 1) return matches[0];
+        }
+
+        throw new InvalidOperationException($"The restore result has no single framework entry for {framework}: {assetsFile}");
+    }
+
+    private static JsonElement FindTarget(JsonElement assets, string framework, string restoredName, string runtime, string assetsFile)
     {
         // The restore names targets by alias (net10.0/win-x64) or by full name (.NETCoreApp,Version=v10.0/win-x64).
         JsonProperty[] candidates = assets.GetProperty("targets").EnumerateObject()
             .Where(item => item.Name.EndsWith("/" + runtime, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         JsonProperty[] exact = candidates
-            .Where(item => item.Name.Equals(framework + "/" + runtime, StringComparison.OrdinalIgnoreCase))
+            .Where(item => item.Name.Equals(framework + "/" + runtime, StringComparison.OrdinalIgnoreCase) ||
+                           item.Name.Equals(restoredName + "/" + runtime, StringComparison.OrdinalIgnoreCase))
             .ToArray();
         if (exact.Length == 1) return exact[0].Value;
         if (exact.Length == 0 && candidates.Length == 1) return candidates[0].Value;
@@ -72,7 +98,7 @@ internal static class DotNetPublishComponents
     private static Package[] ReadPackages(
         JsonElement assets,
         JsonElement target,
-        string framework,
+        JsonElement framework,
         string runtime,
         DotNetPublishStyle style)
     {
@@ -84,7 +110,7 @@ internal static class DotNetPublishComponents
                 paths.Add(assets.GetProperty("libraries").GetProperty(item.Name).GetProperty("path").GetString()!);
         }
 
-        paths.AddRange(ReadRuntimePacks(assets, framework, runtime, style));
+        paths.AddRange(ReadRuntimePacks(target, framework, runtime, style));
         return paths
             .Select(path => ReadPackage(folders, path))
             .OrderBy(package => package.Id, StringComparer.OrdinalIgnoreCase)
@@ -92,39 +118,39 @@ internal static class DotNetPublishComponents
     }
 
     /// <summary>Returns the packs that hold the .NET runtime which a self-contained program carries.</summary>
-    private static IEnumerable<string> ReadRuntimePacks(JsonElement assets, string framework, string runtime, DotNetPublishStyle style)
+    private static IEnumerable<string> ReadRuntimePacks(JsonElement target, JsonElement framework, string runtime, DotNetPublishStyle style)
     {
         if (style == DotNetPublishStyle.FrameworkDependent) yield break;
 
-        JsonProperty[] frameworks = assets.GetProperty("project").GetProperty("frameworks").EnumerateObject().ToArray();
-        JsonProperty selected = frameworks.FirstOrDefault(item => item.Name.Equals(framework, StringComparison.OrdinalIgnoreCase));
-        if (selected.Value.ValueKind != JsonValueKind.Object)
-        {
-            if (frameworks.Length != 1)
-                throw new InvalidOperationException($"The restore result has no single framework entry for {framework}.");
-            selected = frameworks[0];
-        }
-
-        bool native = style is DotNetPublishStyle.AotSpeed or DotNetPublishStyle.AotSize;
+        JsonElement[] downloads = framework.TryGetProperty("downloadDependencies", out JsonElement list)
+            ? list.EnumerateArray().ToArray()
+            : Array.Empty<JsonElement>();
         var wanted = new List<string>();
-        if (native)
+        if (style is DotNetPublishStyle.AotSpeed or DotNetPublishStyle.AotSize)
         {
             wanted.Add("Microsoft.NETCore.App.Runtime.NativeAOT." + runtime);
         }
-        else if (selected.Value.TryGetProperty("frameworkReferences", out JsonElement references))
+        else
         {
+            var references = new List<string>();
+            if (framework.TryGetProperty("frameworkReferences", out JsonElement own))
+                references.AddRange(own.EnumerateObject().Select(item => item.Name));
+            // A referenced project or package can bring its own framework, such as WPF.
+            foreach (JsonProperty library in target.EnumerateObject())
+            {
+                if (library.Value.TryGetProperty("frameworkReferences", out JsonElement brought))
+                    references.AddRange(brought.EnumerateArray().Select(item => item.GetString()!));
+            }
+
             // WPF and Windows Forms are separate references to the one desktop pack.
-            wanted.AddRange(references.EnumerateObject()
-                .Select(item => item.Name.StartsWith("Microsoft.WindowsDesktop.App", StringComparison.OrdinalIgnoreCase)
+            wanted.AddRange(references
+                .Select(name => name.StartsWith("Microsoft.WindowsDesktop.App", StringComparison.OrdinalIgnoreCase)
                     ? "Microsoft.WindowsDesktop.App"
-                    : item.Name)
+                    : name)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(name => name + ".Runtime." + runtime));
         }
 
-        JsonElement[] downloads = selected.Value.TryGetProperty("downloadDependencies", out JsonElement list)
-            ? list.EnumerateArray().ToArray()
-            : Array.Empty<JsonElement>();
         foreach (string name in wanted)
         {
             JsonElement[] matches = downloads
@@ -156,6 +182,7 @@ internal static class DotNetPublishComponents
             Version = Text("version")!,
             Folder = folder!,
             LicenseExpression = (string?)Field("license")?.Attribute("type") == "expression" ? Text("license") : null,
+            LicenseFile = (string?)Field("license")?.Attribute("type") == "file" ? Text("license") : null,
             LicenseUrl = Text("licenseUrl"),
             ProjectUrl = Text("projectUrl"),
             Copyright = Text("copyright") ?? "Copyright (c) " + Text("authors"),
@@ -181,9 +208,22 @@ internal static class DotNetPublishComponents
             foreach (string file in files)
                 File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), overwrite: true);
 
+            bool hasLicense = files.Any(IsLicenseText);
+            if (package.LicenseFile is { } declared && IsInsideOutput(declared))
+            {
+                string source = ResolveOutputPath(package.Folder, declared);
+                if (File.Exists(source))
+                {
+                    string copy = ResolveOutputPath(folder, declared);
+                    Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                    File.Copy(source, copy, overwrite: true);
+                    hasLicense = true;
+                }
+            }
+
             if (texts.TryGetValue(package.Id, out string? packageText))
                 File.Copy(packageText, Path.Combine(folder, "LICENSE.txt"), overwrite: true);
-            else if (!files.Any(IsLicenseText))
+            else if (!hasLicense)
             {
                 if (package.LicenseExpression is null || !texts.TryGetValue(package.LicenseExpression, out string? shared))
                     throw new InvalidOperationException(
@@ -282,7 +322,7 @@ internal static class DotNetPublishComponents
         writer.WriteEndObject();
     }
 
-    /// <summary>Checks that a configured path names something inside the publish output.</summary>
+    /// <summary>Checks that a relative path stays inside the folder it is resolved against.</summary>
     internal static bool IsInsideOutput(string path)
         => !Path.IsPathRooted(path) &&
            !path.Split('/', '\\').Any(part => part.Trim() is ".." or "." or "");

@@ -67,15 +67,61 @@ public sealed class DotNetPublishComponentsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("true", false)]
-    [InlineData("", true)]
-    public void Publish_PassesNativeAotOnlyWhenTheProjectDoesNotSetIt(string projectValue, bool passed)
+    [InlineData("net10.0-windows")]
+    [InlineData("net10.0-windows7.0")]
+    public void Publish_ListsTheDesktopRuntimeThatAReferencedProjectBrings(string restoredName)
+    {
+        WriteRestore(restoredName, """
+            { "My.Controls/1.0.0": { "type": "project", "frameworkReferences": [ "Microsoft.WindowsDesktop.App.WPF" ] } }
+            """, """
+            "frameworkReferences": { "Microsoft.NETCore.App": {} },
+            "downloadDependencies": [
+              { "name": "Microsoft.AspNetCore.App.Runtime.win-x64", "version": "[10.0.1, 10.0.1]" },
+              { "name": "Microsoft.NETCore.App.Runtime.win-x64", "version": "[10.0.1, 10.0.1]" },
+              { "name": "Microsoft.WindowsDesktop.App.Runtime.win-x64", "version": "[10.0.1, 10.0.1]" }
+            ]
+            """, otherFramework: "net10.0");
+        AddPackage("microsoft.netcore.app.runtime.win-x64/10.0.1", "MIT", ("LICENSE.TXT", "Runtime terms"));
+        AddPackage("microsoft.windowsdesktop.app.runtime.win-x64/10.0.1", "MIT", ("LICENSE.TXT", "Desktop terms"));
+
+        DotNetPublishResult result = Publish(licenseTexts: null, framework: "net10.0-windows", style: DotNetPublishStyle.Portable);
+
+        Assert.Equal(
+            ["My.Controls", "microsoft.netcore.app.runtime.win-x64", "microsoft.windowsdesktop.app.runtime.win-x64"],
+            ComponentNames(result));
+    }
+
+    [Fact]
+    public void Publish_CopiesTheLicenseFileThatAPackageDeclares()
+    {
+        WriteRestore();
+        AddPackage("With.Text/1.2.0", "MIT", ("LICENSE", "With.Text terms"));
+        AddPackage("Without.Text/2.0.0", "MIT", ("LICENSE", "Without.Text terms"));
+        AddPackage("Notices.Only/3.0.0", null, ("NOTICE.txt", "Borrowed parts"), ("legal/EULA.txt", "Agreed terms"));
+        string nuspec = Path.Combine(_root, "packages", "notices.only", "3.0.0", "package.nuspec");
+        File.WriteAllText(nuspec, File.ReadAllText(nuspec).Replace(
+            "</metadata>", "<license type=\"file\">legal/EULA.txt</license></metadata>"));
+        AddPackage("microsoft.netcore.app.runtime.nativeaot.win-x64/10.0.1", "MIT", ("LICENSE.TXT", "Runtime terms"));
+
+        DotNetPublishResult result = Publish(licenseTexts: null);
+
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        using ZipArchive archive = ZipFile.OpenRead(Assert.Single(result.Artefacts).ZipPath!);
+        Assert.Equal("Agreed terms", Read(archive, "licenses/Notices.Only/legal/EULA.txt"));
+    }
+
+    [Theory]
+    [InlineData("true", false, false)]
+    [InlineData("", false, true)]
+    [InlineData("true", true, true)]
+    public void Publish_PassesNativeAotUnlessOnlyTheProjectSetsIt(string projectValue, bool configured, bool passed)
     {
         var runner = new PublishingProcessRunner(projectValue);
 
-        DotNetPublishResult result = Publish(licenseTexts: null, runner, components: false);
+        DotNetPublishResult result = Publish(licenseTexts: null, runner, components: false, configureNativeAot: configured);
 
         Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Equal(passed, runner.RestoreArguments.Contains("/p:PublishAot=true"));
         Assert.Equal(passed, runner.PublishArguments.Contains("/p:PublishAot=true"));
     }
 
@@ -147,6 +193,31 @@ public sealed class DotNetPublishComponentsTests : IDisposable
             """.Replace("PACKAGES", JsonSerializer.Serialize(Path.Combine(_root, "packages"))));
     }
 
+    private void WriteRestore(string framework, string libraries, string frameworkDetails, string? otherFramework = null)
+    {
+        string otherTarget = otherFramework is null ? string.Empty : $"\"{otherFramework}/win-x64\": {{}},";
+        string otherDetails = otherFramework is null ? string.Empty : $"\"{otherFramework}\": {{}},";
+        Directory.CreateDirectory(Path.Combine(_root, "obj"));
+        File.WriteAllText(Path.Combine(_root, "obj", "project.assets.json"), $$"""
+            {
+              "targets": { {{otherTarget}} "{{framework}}/win-x64": {{libraries}} },
+              "libraries": {},
+              "packageFolders": { {{JsonSerializer.Serialize(Path.Combine(_root, "packages"))}}: {} },
+              "project": { "frameworks": { {{otherDetails}} "{{framework}}": { {{frameworkDetails}} } } }
+            }
+            """);
+    }
+
+    private static string[] ComponentNames(DotNetPublishResult result)
+    {
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        using ZipArchive archive = ZipFile.OpenRead(Assert.Single(result.Artefacts).ZipPath!);
+        using JsonDocument list = JsonDocument.Parse(Read(archive, "mytool.cdx.json"));
+        return list.RootElement.GetProperty("components").EnumerateArray()
+            .Select(component => component.GetProperty("name").GetString()!)
+            .ToArray();
+    }
+
     private void AddPackage(string identity, string? license, params (string Name, string Text)[] files)
     {
         string[] parts = identity.Split('/');
@@ -161,19 +232,26 @@ public sealed class DotNetPublishComponentsTests : IDisposable
             """);
         File.WriteAllText(Path.Combine(folder, "package.nupkg.sha512"), Convert.ToBase64String([1, 2, 255]));
         foreach ((string name, string text) in files)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, name))!);
             File.WriteAllText(Path.Combine(folder, name), text);
+        }
     }
 
     private DotNetPublishResult Publish(
         Dictionary<string, string>? licenseTexts,
         PublishingProcessRunner? runner = null,
-        bool components = true)
+        bool components = true,
+        string framework = "net10.0",
+        DotNetPublishStyle style = DotNetPublishStyle.AotSpeed,
+        bool configureNativeAot = false)
     {
         string project = Path.Combine(_root, "My.Tool.csproj");
         File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\" />");
         var plan = new DotNetPublishPlan
         {
             ProjectRoot = _root,
+            MsBuildProperties = configureNativeAot ? new() { ["PublishAot"] = "true" } : new(),
             Targets =
             [
                 new DotNetPublishTargetPlan
@@ -182,11 +260,12 @@ public sealed class DotNetPublishComponentsTests : IDisposable
                     ProjectPath = project,
                     Version = "5.0.0",
                     ExecutableIdentities = ["My.Tool"],
+                    Combinations = [new DotNetPublishTargetCombination { Framework = framework, Runtime = "win-x64", Style = style }],
                     Publish = new DotNetPublishPublishOptions
                     {
-                        Framework = "net10.0",
+                        Framework = framework,
                         Runtimes = ["win-x64"],
-                        Style = DotNetPublishStyle.AotSpeed,
+                        Style = style,
                         OutputPath = Path.Combine("Artifacts", "tool"),
                         RenameTo = "mytool",
                         Zip = true,
@@ -201,14 +280,15 @@ public sealed class DotNetPublishComponentsTests : IDisposable
             ],
             Steps =
             [
+                new DotNetPublishStep { Key = "restore", Kind = DotNetPublishStepKind.Restore, Runtime = "win-x64" },
                 new DotNetPublishStep
                 {
                     Key = "publish",
                     Kind = DotNetPublishStepKind.Publish,
                     TargetName = "tool",
-                    Framework = "net10.0",
+                    Framework = framework,
                     Runtime = "win-x64",
-                    Style = DotNetPublishStyle.AotSpeed
+                    Style = style
                 }
             ]
         };
@@ -226,11 +306,14 @@ public sealed class DotNetPublishComponentsTests : IDisposable
     /// <summary>Stands in for <c>dotnet publish</c> by writing the program to its output folder.</summary>
     private sealed class PublishingProcessRunner(string projectPublishAot = "") : IProcessRunner
     {
+        public string[] RestoreArguments { get; private set; } = [];
+
         public string[] PublishArguments { get; private set; } = [];
 
         public Task<ProcessRunResult> RunAsync(ProcessRunRequest request, CancellationToken cancellationToken = default)
         {
             string[] arguments = request.Arguments.ToArray();
+            if (arguments[0] == "restore") RestoreArguments = arguments;
             int output = Array.IndexOf(arguments, "--output");
             if (output >= 0)
             {
