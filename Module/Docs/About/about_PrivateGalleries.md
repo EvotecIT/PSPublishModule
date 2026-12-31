@@ -246,7 +246,6 @@ JFrog SSO/credential validation:
 
 ## Examples
 
-
 ```powershell
 PS> New-ConfigurationPublish -Type PowerShellGallery -RepositoryName CompanyModules -Tool PSResourceGet -RepositoryUri 'https://packages.company.test/nuget/v3/index.json' -FilePath "$env:USERPROFILE\.secrets\company-nuget-api-key.txt" -Enabled
 ```

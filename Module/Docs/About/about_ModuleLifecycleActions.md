@@ -92,7 +92,6 @@ should not stop the pipeline.
 
 ## Examples
 
-
 ```powershell
 PS> Invoke-ModuleBuild -ModuleName 'MyModule' -Path . -Settings {
 >>     New-ConfigurationBuild -Enable -MergeModuleOnBuild

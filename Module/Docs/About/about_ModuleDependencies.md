@@ -20,18 +20,18 @@ DECLARING DEPENDENCIES
 
 Use New-ConfigurationModule to describe dependencies.
 
-RequiredModule
+RequiredModule\
 Written to the manifest RequiredModules collection.
 Can be installed during the build when InstallMissingModules is enabled.
 Can be bundled into artefacts when AddRequiredModules is enabled.
 
-ExternalModule
+ExternalModule\
 Written to PrivateData.PSData.ExternalModuleDependencies.
 Can be installed during the build when InstallMissingModules is enabled.
 Is not bundled into artefacts.
 Use this when the target machine is expected to install the dependency separately.
 
-ApprovedModule
+ApprovedModule\
 Not written as a manifest dependency.
 Used by merge and missing-function workflows so selected helper functions can be copied into the built module.
 Use this for helper libraries that should contribute functions, not for runtime dependency declaration.
@@ -100,7 +100,7 @@ New-ConfigurationArtefact -AddRequiredModules
 
 This packaging step only bundles RequiredModule dependencies. ExternalModule entries are intentionally excluded.
 Transitive RequiredModules discovered from bundled dependencies are included so offline artefacts keep the
-dependency chain intact. PowerShell runtime and module-manager dependencies such as Microsoft.PowerShell.*,
+dependency chain intact. PowerShell runtime and module-manager dependencies such as Microsoft.PowerShell.\*,
 PackageManagement, PowerShellGet, and PSReadLine are ignored when they are discovered transitively.
 Use New-ConfigurationArtefact -RequiredModulesExcludeModuleName when a project needs additional artefact-only
 exclusions without changing the generated module manifest.
@@ -109,16 +109,16 @@ HOW REQUIREDMODULESSOURCE WORKS
 
 RequiredModulesSource controls where AddRequiredModules gets modules from:
 
-Installed
+Installed\
 Copy only from modules already available on the machine.
 This is the default.
 If the dependency is missing locally, artefact creation fails.
 
-Auto
+Auto\
 Prefer local modules first.
 If a module is missing locally, PowerForge attempts to download it.
 
-Download
+Download\
 Always download required modules for packaging, even if a local copy exists.
 
 RequiredModulesRepository and RequiredModulesTool control where and how the package download occurs.
@@ -154,7 +154,6 @@ If installation or download fails:
 - If PSResourceGet cannot be used in the current environment, PowerForge can fall back to PowerShellGet in Auto mode.
 
 ## Examples
-
 
 ```powershell
 PS> Invoke-ModuleBuild -ModuleName 'MyModule' -Path . -Settings {
