@@ -49,15 +49,15 @@ public sealed partial class DotNetPublishPipelineRunner
     /// reaches every referenced project, and restore fails for a library that targets .NET Standard or .NET Framework too.
     /// </summary>
     private void KeepNativeAotInProject(
-        List<string> publishArguments,
+        List<string> arguments,
         DotNetPublishPlan plan,
         DotNetPublishTargetPlan target,
         string framework,
         string runtime,
         DotNetPublishStyle style)
     {
-        if (publishArguments.Contains(NativeAotArgument) && ProjectSetsNativeAot(plan, target, framework, runtime, style))
-            publishArguments.Remove(NativeAotArgument);
+        if (arguments.Contains(NativeAotArgument) && ProjectSetsNativeAot(plan, target, framework, runtime, style))
+            arguments.Remove(NativeAotArgument);
     }
 
     /// <summary>Does the same for a restore, which one project can share between several targets and styles.</summary>
@@ -65,21 +65,29 @@ public sealed partial class DotNetPublishPipelineRunner
         List<string> restoreArguments,
         DotNetPublishPlan plan,
         string projectPath,
-        string framework,
-        string runtime)
+        string framework)
     {
         if (!restoreArguments.Contains(NativeAotArgument)) return;
 
-        var native = plan.Targets
+        bool configured = plan.Targets
             .Where(target => string.Equals(target.ProjectPath, projectPath, StringComparison.OrdinalIgnoreCase))
-            .SelectMany(target => (target.RestoreCombinations is { Length: > 0 } ? target.RestoreCombinations : target.Combinations ?? Array.Empty<DotNetPublishTargetCombination>())
-                .Where(combination => combination.Style is DotNetPublishStyle.AotSpeed or DotNetPublishStyle.AotSize)
-                .Where(combination => string.Equals(combination.Runtime, runtime, StringComparison.OrdinalIgnoreCase))
-                .Where(combination => string.Equals(combination.Framework, framework, StringComparison.OrdinalIgnoreCase))
-                .Select(combination => (Target: target, combination.Style)))
-            .Distinct()
-            .ToArray();
-        if (native.Length > 0 && native.All(item => ProjectSetsNativeAot(plan, item.Target, framework, runtime, item.Style)))
+            .SelectMany(target => (target.RestoreCombinations is { Length: > 0 }
+                    ? target.RestoreCombinations
+                    : target.Combinations ?? Array.Empty<DotNetPublishTargetCombination>())
+                .SelectMany(combination => BuildPublishMsBuildProperties(plan, target, combination.Style).Keys))
+            .Concat(plan.MsBuildProperties.Keys)
+            .Contains("PublishAot", StringComparer.OrdinalIgnoreCase);
+        if (configured) return;
+
+        // Restore sees neither the configuration nor a single runtime, so a project that sets PublishAot
+        // for those alone still needs the argument.
+        List<string> properties = restoreArguments
+            .Where(argument => argument.StartsWith("/p:", StringComparison.Ordinal) && argument != NativeAotArgument)
+            .ToList();
+        int single = restoreArguments.IndexOf("-r");
+        if (single >= 0) properties.Add("/p:RuntimeIdentifiers=" + restoreArguments[single + 1]);
+        if (!string.IsNullOrWhiteSpace(framework)) properties.Add("/p:TargetFramework=" + framework);
+        if (EvaluateProperty(plan, projectPath, "PublishAot", properties).Equals("true", StringComparison.OrdinalIgnoreCase))
             restoreArguments.Remove(NativeAotArgument);
     }
 
@@ -103,17 +111,19 @@ public sealed partial class DotNetPublishPipelineRunner
         DotNetPublishStyle style,
         string property)
     {
-        var arguments = new List<string>
+        var properties = new List<string>
         {
-            "msbuild",
-            target.ProjectPath,
-            "-nologo",
-            "-getProperty:" + property,
-            "-p:Configuration=" + plan.Configuration,
-            "-p:TargetFramework=" + framework,
-            "-p:RuntimeIdentifier=" + runtime
+            "/p:Configuration=" + plan.Configuration,
+            "/p:TargetFramework=" + framework,
+            "/p:RuntimeIdentifier=" + runtime
         };
-        arguments.AddRange(BuildMsBuildPropertyArgs(BuildPublishMsBuildProperties(plan, target, framework, runtime, style)));
+        properties.AddRange(BuildMsBuildPropertyArgs(BuildPublishMsBuildProperties(plan, target, framework, runtime, style)));
+        return EvaluateProperty(plan, target.ProjectPath, property, properties);
+    }
+
+    private string EvaluateProperty(DotNetPublishPlan plan, string projectPath, string property, IEnumerable<string> properties)
+    {
+        string[] arguments = new[] { "msbuild", projectPath, "-nologo", "-getProperty:" + property }.Concat(properties).ToArray();
         var result = _processExecutor.RunCancellableProcess("dotnet", plan.ProjectRoot, arguments, plan.EnvironmentVariables);
         return result.ExitCode == 0 ? (result.StdOut ?? string.Empty).Trim() : string.Empty;
     }

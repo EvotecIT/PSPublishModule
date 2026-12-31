@@ -125,30 +125,29 @@ internal static class DotNetPublishComponents
         JsonElement[] downloads = framework.TryGetProperty("downloadDependencies", out JsonElement list)
             ? list.EnumerateArray().ToArray()
             : Array.Empty<JsonElement>();
-        var wanted = new List<string>();
+        var references = new List<string>();
+        if (framework.TryGetProperty("frameworkReferences", out JsonElement own))
+            references.AddRange(own.EnumerateObject().Select(item => item.Name));
+        // A referenced project or package can bring its own framework, such as WPF.
+        foreach (JsonProperty library in target.EnumerateObject())
+        {
+            if (library.Value.TryGetProperty("frameworkReferences", out JsonElement brought))
+                references.AddRange(brought.EnumerateArray().Select(item => item.GetString()!));
+        }
+
+        // WPF and Windows Forms are separate references to the one desktop pack.
+        IEnumerable<string> wanted = references
+            .Select(name => name.StartsWith("Microsoft.WindowsDesktop.App", StringComparison.OrdinalIgnoreCase)
+                ? "Microsoft.WindowsDesktop.App"
+                : name)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(name => name + ".Runtime." + runtime);
         if (style is DotNetPublishStyle.AotSpeed or DotNetPublishStyle.AotSize)
         {
-            wanted.Add("Microsoft.NETCore.App.Runtime.NativeAOT." + runtime);
-        }
-        else
-        {
-            var references = new List<string>();
-            if (framework.TryGetProperty("frameworkReferences", out JsonElement own))
-                references.AddRange(own.EnumerateObject().Select(item => item.Name));
-            // A referenced project or package can bring its own framework, such as WPF.
-            foreach (JsonProperty library in target.EnumerateObject())
-            {
-                if (library.Value.TryGetProperty("frameworkReferences", out JsonElement brought))
-                    references.AddRange(brought.EnumerateArray().Select(item => item.GetString()!));
-            }
-
-            // WPF and Windows Forms are separate references to the one desktop pack.
-            wanted.AddRange(references
-                .Select(name => name.StartsWith("Microsoft.WindowsDesktop.App", StringComparison.OrdinalIgnoreCase)
-                    ? "Microsoft.WindowsDesktop.App"
-                    : name)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(name => name + ".Runtime." + runtime));
+            // Only the base runtime has a pack of its own for native programs.
+            wanted = wanted
+                .Where(name => !name.StartsWith("Microsoft.NETCore.App.", StringComparison.OrdinalIgnoreCase))
+                .Prepend("Microsoft.NETCore.App.Runtime.NativeAOT." + runtime);
         }
 
         foreach (string name in wanted)
@@ -324,7 +323,7 @@ internal static class DotNetPublishComponents
 
     /// <summary>Checks that a relative path stays inside the folder it is resolved against.</summary>
     internal static bool IsInsideOutput(string path)
-        => !Path.IsPathRooted(path) &&
+        => !Path.IsPathRooted(path.Trim()) &&
            !path.Split('/', '\\').Any(part => part.Trim() is ".." or "." or "");
 
     private static string ResolveOutputPath(string outputDirectory, string path)

@@ -92,6 +92,29 @@ public sealed class DotNetPublishComponentsTests : IDisposable
     }
 
     [Fact]
+    public void Publish_ListsTheWebRuntimeOfANativeProgram()
+    {
+        WriteRestore("net10.0", "{}", """
+            "frameworkReferences": { "Microsoft.AspNetCore.App": {}, "Microsoft.NETCore.App": {} },
+            "downloadDependencies": [
+              { "name": "Microsoft.AspNetCore.App.Runtime.win-x64", "version": "[10.0.1, 10.0.1]" },
+              { "name": "Microsoft.NETCore.App.Runtime.NativeAOT.win-x64", "version": "[10.0.1, 10.0.1]" },
+              { "name": "Microsoft.NETCore.App.Runtime.win-x64", "version": "[10.0.1, 10.0.1]" }
+            ]
+            """);
+        AddPackage("microsoft.aspnetcore.app.runtime.win-x64/10.0.1", "MIT", ("LICENSE.TXT", "Web terms"));
+        AddPackage("microsoft.netcore.app.runtime.nativeaot.win-x64/10.0.1", "MIT", ("LICENSE.TXT", "Runtime terms"));
+
+        DotNetPublishResult result = Publish(licenseTexts: null);
+
+        Assert.Equal(
+            ["microsoft.aspnetcore.app.runtime.win-x64", "microsoft.netcore.app.runtime.nativeaot.win-x64"],
+            ComponentNames(result));
+        using ZipArchive archive = ZipFile.OpenRead(Assert.Single(result.Artefacts).ZipPath!);
+        Assert.Equal("Web terms", Read(archive, "licenses/microsoft.aspnetcore.app.runtime.win-x64/LICENSE.TXT"));
+    }
+
+    [Fact]
     public void Publish_CopiesTheLicenseFileThatAPackageDeclares()
     {
         WriteRestore();
@@ -122,13 +145,30 @@ public sealed class DotNetPublishComponentsTests : IDisposable
 
         Assert.True(result.Succeeded, result.ErrorMessage);
         Assert.Equal(passed, runner.RestoreArguments.Contains("/p:PublishAot=true"));
+        Assert.Equal(passed, runner.BuildArguments.Contains("/p:PublishAot=true"));
         Assert.Equal(passed, runner.PublishArguments.Contains("/p:PublishAot=true"));
+    }
+
+    [Theory]
+    [InlineData("/p:Configuration=Release")]
+    [InlineData("/p:RuntimeIdentifier=win-x64")]
+    public void Restore_PassesNativeAotWhenTheProjectSetsItOnlyForValuesThatRestoreLacks(string condition)
+    {
+        var runner = new PublishingProcessRunner("true", condition);
+
+        DotNetPublishResult result = Publish(licenseTexts: null, runner, components: false);
+
+        Assert.True(result.Succeeded, result.ErrorMessage);
+        Assert.Contains("/p:PublishAot=true", runner.RestoreArguments);
+        Assert.DoesNotContain("/p:PublishAot=true", runner.BuildArguments);
+        Assert.DoesNotContain("/p:PublishAot=true", runner.PublishArguments);
     }
 
     [Theory]
     [InlineData("../licenses")]
     [InlineData("licenses/../../other")]
     [InlineData("/licenses")]
+    [InlineData(" /licenses")]
     public void Plan_RejectsPathsOutsideThePublishOutput(string path)
     {
         File.WriteAllText(Path.Combine(_root, "My.Tool.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
@@ -283,6 +323,15 @@ public sealed class DotNetPublishComponentsTests : IDisposable
                 new DotNetPublishStep { Key = "restore", Kind = DotNetPublishStepKind.Restore, Runtime = "win-x64" },
                 new DotNetPublishStep
                 {
+                    Key = "build",
+                    Kind = DotNetPublishStepKind.Build,
+                    TargetName = "tool",
+                    Framework = framework,
+                    Runtime = "win-x64",
+                    Style = style
+                },
+                new DotNetPublishStep
+                {
                     Key = "publish",
                     Kind = DotNetPublishStepKind.Publish,
                     TargetName = "tool",
@@ -304,9 +353,11 @@ public sealed class DotNetPublishComponentsTests : IDisposable
     }
 
     /// <summary>Stands in for <c>dotnet publish</c> by writing the program to its output folder.</summary>
-    private sealed class PublishingProcessRunner(string projectPublishAot = "") : IProcessRunner
+    private sealed class PublishingProcessRunner(string projectPublishAot = "", string? condition = null) : IProcessRunner
     {
         public string[] RestoreArguments { get; private set; } = [];
+
+        public string[] BuildArguments { get; private set; } = [];
 
         public string[] PublishArguments { get; private set; } = [];
 
@@ -314,13 +365,16 @@ public sealed class DotNetPublishComponentsTests : IDisposable
         {
             string[] arguments = request.Arguments.ToArray();
             if (arguments[0] == "restore") RestoreArguments = arguments;
+            if (arguments[0] == "build") BuildArguments = arguments;
             int output = Array.IndexOf(arguments, "--output");
             if (output >= 0)
             {
                 PublishArguments = arguments;
                 File.WriteAllText(Path.Combine(arguments[output + 1], "My.Tool.exe"), "program");
             }
-            string answer = arguments.Contains("-getProperty:PublishAot") ? projectPublishAot : string.Empty;
+            string answer = arguments.Contains("-getProperty:PublishAot") && (condition is null || arguments.Contains(condition))
+                ? projectPublishAot
+                : string.Empty;
             return Task.FromResult(
                 new ProcessRunResult(0, answer, string.Empty, request.FileName, TimeSpan.Zero, timedOut: false));
         }
