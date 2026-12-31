@@ -34,7 +34,8 @@ internal static partial class PowerForgeWixInstallerServiceScriptEmitter
         AddUpgradePreparationSequenceRows(
             sequence,
             upgradePreparationActions,
-            definition.Product.MajorUpgradeSchedule);
+            definition.Product.MajorUpgradeSchedule,
+            definition.Components.OfType<PowerForgeInstallerServiceComponent>().Any(service => service.ScriptInstall is { SuppressServiceControl: false }));
 
         foreach (var action in actions)
             yield return action;
@@ -233,15 +234,17 @@ internal static partial class PowerForgeWixInstallerServiceScriptEmitter
     private static void AddUpgradePreparationSequenceRows(
         XElement sequence,
         IReadOnlyList<UpgradePreparationAction> actions,
-        PowerForgeInstallerMajorUpgradeSchedule schedule)
+        PowerForgeInstallerMajorUpgradeSchedule schedule,
+        bool windowsInstallerStopsService)
     {
         if (actions.Count == 0)
             return;
 
+        // Before Windows Installer stops the service itself, or the state saved for the upgrade would always be "Stopped".
         string anchor = schedule is PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecute or
             PowerForgeInstallerMajorUpgradeSchedule.AfterInstallExecuteAgain or
             PowerForgeInstallerMajorUpgradeSchedule.AfterInstallFinalize
-                ? "InstallFiles"
+                ? windowsInstallerStopsService ? "StopServices" : "InstallFiles"
                 : "RemoveExistingProducts";
 
         for (int index = 0; index < actions.Count; index++)
