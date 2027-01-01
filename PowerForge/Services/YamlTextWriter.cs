@@ -71,6 +71,23 @@ internal sealed class YamlTextWriter
             WriteSequenceItem(item);
     }
 
+    /// <summary>Writes text of one or several lines. Unlike a scalar, it keeps its line breaks.</summary>
+    public void WriteOptionalText(string key, string? value)
+    {
+        var text = value?.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+        if (string.IsNullOrEmpty(text) || !text!.Contains('\n'))
+        {
+            WriteOptionalScalar(key, text);
+            return;
+        }
+
+        AppendIndent();
+        _builder.Append(key);
+        _builder.Append(": \"");
+        _builder.Append(text.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n"));
+        _builder.AppendLine("\"");
+    }
+
     public void WriteKey(string key)
     {
         if (string.IsNullOrWhiteSpace(key))

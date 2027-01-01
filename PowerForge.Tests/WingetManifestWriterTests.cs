@@ -85,7 +85,7 @@ public class WingetManifestWriterTests
         var package = CreatePackage();
         package.PrivacyUrl = "https://example.test/privacy";
         package.PublisherSupportUrl = "https://example.test/issues";
-        package.Description = "Reads files: fast.";
+        package.Description = "Reads \"files\": fast.\r\n\r\nRuns on C:\\ too.";
         package.ReleaseNotesUrl = "https://example.test/v{PackageVersion}";
         package.Commands = new[] { "tool" };
 
@@ -101,7 +101,7 @@ public class WingetManifestWriterTests
 
         Assert.Contains("PrivacyUrl: \"https://example.test/privacy\"", locale);
         Assert.Contains("PublisherSupportUrl: \"https://example.test/issues\"", locale);
-        Assert.Contains("Description: \"Reads files: fast.\"", locale);
+        Assert.Contains("\nDescription: \"Reads \\\"files\\\": fast.\\n\\nRuns on C:\\\\ too.\"", locale);
         Assert.Contains("ReleaseNotesUrl: \"https://example.test/v1.2.3\"", locale);
         Assert.Contains("Commands:\n- tool\n".Replace("\n", Environment.NewLine), installer);
         Assert.Contains("  NestedInstallerFiles:\n  - RelativeFilePath: tool.exe\n    PortableCommandAlias: tool\n".Replace("\n", Environment.NewLine), installer);

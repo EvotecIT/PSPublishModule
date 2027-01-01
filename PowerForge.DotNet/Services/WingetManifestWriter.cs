@@ -112,7 +112,7 @@ internal static class WingetManifestWriter
         writer.WriteScalar("License", package.License);
         writer.WriteOptionalScalar("LicenseUrl", package.LicenseUrl);
         writer.WriteScalar("ShortDescription", package.ShortDescription);
-        writer.WriteOptionalScalar("Description", package.Description);
+        writer.WriteOptionalText("Description", package.Description);
         writer.WriteOptionalScalar("Moniker", package.Moniker);
         writer.WriteSequence("Tags", package.Tags);
         writer.WriteOptionalScalar("ReleaseNotesUrl", package.ReleaseNotesUrl?.Replace("{PackageVersion}", Uri.EscapeDataString(packageVersion)));
