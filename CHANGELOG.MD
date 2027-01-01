@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### What's Changed
+- Publishing a module to the PowerShell Gallery with the managed publisher keeps trying when the Gallery refuses the upload or closes the connection: up to five more attempts over about 20 minutes, each only after the Gallery confirms that it doesn't have the version. Before, it tried once more after a few seconds, and the whole release had to be run again.
 - Winget manifests can carry a support and a privacy address, a long description, the release notes address, the commands and the command name of a portable program. An installer entry can also pick its file by publish style (`Style`), when one runtime is published in several.
 - `powerforge-web website-build` builds a website from its `pipeline.json`, and can serve it and rebuild on changes. `Build/Invoke-WebsiteBuild.ps1` builds the tool from a checkout and runs it, so a website only needs a short `build.ps1`; the website starter guide has one to copy.
 - Installers that keep a service's settings on upgrade save whether it was running before Windows Installer stops it. Before, the saved state was always "Stopped", so an installer that restores it left the service stopped.

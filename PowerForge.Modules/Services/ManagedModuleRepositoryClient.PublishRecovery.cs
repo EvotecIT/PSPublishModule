@@ -62,47 +62,43 @@ public sealed partial class ManagedModuleRepositoryClient
         var readbackDirectory = Path.Combine(Path.GetDirectoryName(snapshot)!, "readback");
         var identity = $"'{id}' version '{version}'";
         var endpoint = DescribeUploadTarget(publishAddress);
-        var timer = Stopwatch.StartNew();
-        string failure;
-        try
+        var retryDelays = _options.MaxRetries <= 0 ? Array.Empty<TimeSpan>() : _options.GalleryUploadRetryDelays;
+        var attempts = retryDelays.Count + 1;
+        for (var attempt = 1; ; attempt++)
         {
-            return await PublishPackageAttemptAsync(repository, package, snapshot, publishAddress, credential, apiKey,
-                singleAttempt: true, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception exception) when (IsAmbiguousGalleryUpload(exception, cancellationToken))
-        {
-            failure = $"Upload of {identity} to {endpoint} ended after {OperationDisplay.FormatDuration(timer.Elapsed)} " +
-                      $"with no confirmed publication result ({DescribeUploadFailure(exception)}).";
-        }
+            var timer = Stopwatch.StartNew();
+            string failure;
+            var upload = attempt == 1 ? $"Upload of {identity} to {endpoint}" : $"Upload attempt {attempt}/{attempts} of {identity} to {endpoint}";
+            try
+            {
+                var result = await PublishPackageAttemptAsync(repository, package, snapshot, publishAddress, credential, apiKey,
+                    singleAttempt: true, cancellationToken).ConfigureAwait(false);
+                // After an upload without an answer, a conflict can mean that the earlier attempt arrived.
+                if (attempt == 1 || !result.Duplicate)
+                    return result;
+                failure = $"{upload} returned HTTP 409 after {OperationDisplay.FormatDuration(timer.Elapsed)}.";
+            }
+            catch (Exception exception) when (IsAmbiguousGalleryUpload(exception, cancellationToken))
+            {
+                failure = $"{upload} ended after {OperationDisplay.FormatDuration(timer.Elapsed)} " +
+                          $"with no confirmed publication result ({DescribeUploadFailure(exception)}).";
+            }
 
-        _logger.Warn($"{failure} Checking the exact public package before any retry.");
-        if (await VerifyGalleryUploadAsync(repository, id, version, expectedHash, failure, readbackDirectory, cancellationToken).ConfigureAwait(false))
-            return ConfirmGalleryUpload(package, publishAddress, identity);
+            _logger.Warn($"{failure} Checking the exact public package.");
+            if (await VerifyGalleryUploadAsync(repository, id, version, expectedHash, failure, readbackDirectory, cancellationToken).ConfigureAwait(false))
+                return ConfirmGalleryUpload(package, publishAddress, identity);
 
-        if (_options.MaxRetries <= 0)
-            throw CreateGalleryUploadFailure(repository, failure, "Gallery returned HTTP 404 for the exact version. Upload retries are disabled.");
+            if (attempt == attempts)
+                throw CreateGalleryUploadFailure(repository, failure, $"Gallery returned HTTP 404 for the exact version after {attempts} upload attempt(s).");
 
-        cancellationToken.ThrowIfCancellationRequested();
-        _logger.Warn($"Gallery still returned HTTP 404 for {identity} after the indexing wait. Retrying once with the same package bytes.");
-        timer.Restart();
-        try
-        {
-            var result = await PublishPackageAttemptAsync(repository, package, snapshot, publishAddress, credential, apiKey,
-                singleAttempt: true, cancellationToken).ConfigureAwait(false);
-            if (!result.Duplicate)
-                return result;
-            failure = $"The retry of {identity} to {endpoint} returned HTTP 409 after {OperationDisplay.FormatDuration(timer.Elapsed)}.";
+            var wait = retryDelays[attempt - 1];
+            _logger.Warn($"Gallery does not have {identity}. Uploading the same package again in {OperationDisplay.FormatDuration(wait)} (attempt {attempt + 1}/{attempts}).");
+            await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+            // The earlier upload may have become visible during the wait.
+            if (wait > GalleryIndexingDelay &&
+                await VerifyGalleryUploadAsync(repository, id, version, expectedHash, failure, readbackDirectory, cancellationToken).ConfigureAwait(false))
+                return ConfirmGalleryUpload(package, publishAddress, identity);
         }
-        catch (Exception exception) when (IsAmbiguousGalleryUpload(exception, cancellationToken))
-        {
-            failure = $"The retry of {identity} to {endpoint} ended after {OperationDisplay.FormatDuration(timer.Elapsed)} " +
-                      $"without confirming publication ({DescribeUploadFailure(exception)}).";
-        }
-
-        _logger.Warn($"{failure} Checking the exact public package after the retry.");
-        if (await VerifyGalleryUploadAsync(repository, id, version, expectedHash, failure, readbackDirectory, cancellationToken).ConfigureAwait(false))
-            return ConfirmGalleryUpload(package, publishAddress, identity);
-        throw CreateGalleryUploadFailure(repository, failure, "Gallery returned HTTP 404 for the exact version after the retry.");
     }
 
     private async Task<bool> VerifyGalleryUploadAsync(

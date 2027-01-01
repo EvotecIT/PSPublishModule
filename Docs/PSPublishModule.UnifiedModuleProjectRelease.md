@@ -947,7 +947,7 @@ A resumed run validates the files again. Source and credential checks still run 
 
 ### Gallery retries and release logs
 
-The public Gallery can return HTTP 413 intermittently. The managed publisher checks the exact version and package hash and retries once with the same bytes only after repeated 404 responses. Persistent rejection remains a failure.
+The public Gallery can return HTTP 413 intermittently. The managed publisher checks the exact version and package hash, and uploads the same bytes again only after repeated 404 responses. It makes up to five further attempts, after 30 seconds, 90 seconds, 3, 5 and 10 minutes, and fails when the Gallery still has no such version.
 
 PowerForge retries transient upload errors (including HTTP 413) from `Publish-PSResource` and
 `Publish-Module` on the public PowerShell Gallery. It makes up to three attempts
