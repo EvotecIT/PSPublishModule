@@ -141,6 +141,30 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Publish_keeps_uploading_while_the_gallery_refuses_the_package(bool acceptedInTheEnd)
+    {
+        using var temp = new TemporaryDirectory();
+        var (path, bytes) = CreatePackage(temp);
+        var missing = Respond(HttpStatusCode.NotFound);
+        var refusal = Respond(HttpStatusCode.RequestEntityTooLarge);
+        Func<HttpResponseMessage>[] refused = { refusal, missing, missing, missing, missing };
+        using var handler = new GalleryHandler(bytes, refused.Concat(refused)
+            .Concat(acceptedInTheEnd ? new[] { Respond(HttpStatusCode.Created) } : refused).ToArray());
+        using var http = new HttpClient(handler);
+        var client = CreateClient(http, new NullLogger(), TimeSpan.Zero, TimeSpan.Zero);
+
+        if (acceptedInTheEnd)
+            Assert.True((await client.PublishPackageAsync(Gallery, path)).Published);
+        else
+            Assert.Contains("after 3 upload attempt(s)",
+                (await Assert.ThrowsAsync<ManagedModuleRepositoryException>(() => client.PublishPackageAsync(Gallery, path))).Message);
+
+        Assert.Equal(3, handler.Methods.Count(method => method == HttpMethod.Put));
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.OK, "bytes differ")]
     [InlineData(HttpStatusCode.Forbidden, "inconclusive (HTTP 403)")]
     public async Task Publish_stops_if_gallery_readback_differs_or_cannot_be_verified(HttpStatusCode status, string reason)
@@ -201,8 +225,13 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
         Assert.DoesNotContain(logger.Entries, entry => entry.Message.Contains(secret, StringComparison.Ordinal));
     }
 
-    private static ManagedModuleRepositoryClient CreateClient(HttpClient http, ILogger logger)
-        => new(logger, http, options: new ManagedModuleRepositoryClientOptions { MaxRetries = 1, RetryDelay = TimeSpan.Zero });
+    private static ManagedModuleRepositoryClient CreateClient(HttpClient http, ILogger logger, params TimeSpan[] uploadRetryDelays)
+        => new(logger, http, options: new ManagedModuleRepositoryClientOptions
+        {
+            MaxRetries = 1,
+            RetryDelay = TimeSpan.Zero,
+            GalleryUploadRetryDelays = uploadRetryDelays.Length > 0 ? uploadRetryDelays : new[] { TimeSpan.Zero }
+        });
 
     private static (string Path, byte[] Bytes) CreatePackage(TemporaryDirectory temp, string version = "1.0.0")
     {
