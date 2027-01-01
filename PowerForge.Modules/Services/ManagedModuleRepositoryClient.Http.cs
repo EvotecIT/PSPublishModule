@@ -44,6 +44,8 @@ public sealed partial class ManagedModuleRepositoryClient
             MaxConnectionsPerServer = Math.Max(1, options.MaxConnectionsPerServer),
             EnableMultipleHttp2Connections = true,
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+            // Only uploads ask first; a server that never answers the question gets the package after this time.
+            Expect100ContinueTimeout = TimeSpan.FromSeconds(10),
             InitialHttp2StreamWindowSize = 16 * 1024 * 1024
         };
         ConfigureProxy(handler, options);

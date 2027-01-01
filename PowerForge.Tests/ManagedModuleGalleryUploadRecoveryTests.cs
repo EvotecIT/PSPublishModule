@@ -8,6 +8,42 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
 {
     private static readonly ManagedModuleRepository Gallery = new("PSGallery", ManagedModuleCatalogDefaults.PowerShellGalleryV2);
 
+    [Fact]
+    public async Task Publish_reports_the_servers_answer_when_it_refuses_the_package_before_reading_it()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "Company.Tools.1.0.0.nupkg");
+        File.WriteAllBytes(path, new byte[16 * 1024 * 1024]);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var refusal = RefuseAfterHeadersAsync(listener);
+            var repository = new ManagedModuleRepository("Local", $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/api/v2/package");
+            var client = new ManagedModuleRepositoryClient(new NullLogger());
+
+            var failure = await Assert.ThrowsAsync<ManagedModuleRepositoryException>(() => client.PublishPackageAsync(repository, path));
+
+            Assert.Equal(413, failure.StatusCode);
+            await refusal;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    private static async Task RefuseAfterHeadersAsync(TcpListener listener)
+    {
+        using var connection = await listener.AcceptTcpClientAsync();
+        connection.LingerState = new LingerOption(true, 0);
+        var stream = connection.GetStream();
+        using var reader = new StreamReader(stream, leaveOpen: true);
+        while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+        await stream.WriteAsync("HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
+        await Task.Delay(200);
+    }
+
     [Theory]
     [InlineData(false, null)]
     [InlineData(true, null)]

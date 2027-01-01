@@ -169,6 +169,9 @@ public sealed partial class ManagedModuleRepositoryClient
 #if !NET472
             request.VersionPolicy = HttpVersionPolicy.RequestVersionExact;
 #endif
+            // A server that refuses the package answers before the bytes are sent. Without this it closes the connection
+            // in the middle of the upload, and the reason, such as HTTP 413, is lost.
+            request.Headers.ExpectContinue = true;
             request.Headers.TryAddWithoutValidation(NuGetClientVersionHeader, NuGetPublishProtocolClientVersion);
             var packageContent = new StreamContent(File.OpenRead(packageInput));
             packageContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
