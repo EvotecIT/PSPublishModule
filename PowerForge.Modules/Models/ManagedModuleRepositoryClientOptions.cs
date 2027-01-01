@@ -16,6 +16,15 @@ public sealed class ManagedModuleRepositoryClientOptions
     public TimeSpan RetryDelay { get; set; } = TimeSpan.FromMilliseconds(200);
 
     /// <summary>
+    /// Waits before each further upload of a package the public PowerShell Gallery refused or did not answer for.
+    /// Refusals such as HTTP 413 or a closed connection often last some minutes. A <see cref="MaxRetries"/> of 0 turns these off.
+    /// </summary>
+    internal IReadOnlyList<TimeSpan> GalleryUploadRetryDelays { get; set; } = new[]
+    {
+        TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(90), TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(10)
+    };
+
+    /// <summary>
     /// Optional timeout applied to each HTTP request attempt.
     /// </summary>
     public TimeSpan? RequestTimeout { get; set; } = TimeSpan.FromSeconds(100);
