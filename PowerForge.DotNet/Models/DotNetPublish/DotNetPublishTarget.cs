@@ -443,7 +443,8 @@ public sealed class DotNetPublishServiceProtectedFolderOptions
 
     /// <summary>
     /// Optional arguments with which the service executable prints the folders it writes to, a full path on each line,
-    /// and exits with 0. <c>--config</c> and the path of the configuration follow when the service has one.
+    /// and exits with 0. <c>--config</c> and the full path of the installed configuration follow when the service has one.
+    /// The command runs from the package; a folder that it names beside the program is used in the installation.
     /// </summary>
     public string[] WritablePathsCommand { get; set; } = Array.Empty<string>();
 }

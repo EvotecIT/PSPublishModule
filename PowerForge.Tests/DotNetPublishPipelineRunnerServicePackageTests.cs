@@ -652,6 +652,7 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
 
             Assert.Equal("{ \"mode\": \"existing\" }", File.ReadAllText(Path.Combine(outputDir, "appsettings.json")));
             Assert.Empty(result!.ConfigBootstrapFiles);
+            Assert.Equal(new[] { "appsettings.json" }, result.ConfigBootstrapRetainedFiles);
         }
         finally
         {

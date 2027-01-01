@@ -50,6 +50,8 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Assert.Equal("ReadAndExecute, Synchronize", outcome.Access[""][LocalService]);
         Assert.StartsWith("Modify", outcome.Access["Output"][LocalService], StringComparison.Ordinal);
         Assert.StartsWith("Modify", outcome.Access["Logs"][LocalService], StringComparison.Ordinal);
+        // The program runs from the package, so a folder beside it is meant in the installation.
+        Assert.StartsWith("Modify", outcome.Access["State"][LocalService], StringComparison.Ordinal);
         Assert.Equal("ReadAndExecute, Synchronize", outcome.Access["settings.json"][LocalService]);
     }
 
@@ -58,6 +60,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
     {
         CreatePackage(protectedFolder: true, delayedAutoStart: true);
         Write(_installed, "settings.json", "mine");
+        Write(_installed, "logging.json", "mine");
 
         var outcome = await Deploy("powershell.exe", ("InstallPath", _installed), ("Account", @"NT SERVICE\Svc"));
 
@@ -103,19 +106,25 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
     {
         CreatePackage(protectedFolder: true);
         InstallEarlierVersion(state);
+        // The program would not start beside this file, as it would load a library that somebody else put there.
+        Write(_installed, "Svc.exe.config", "planted");
 
         var outcome = await Deploy(powerShell);
 
         Assert.Null(outcome.Error);
         Assert.Equal(state, outcome.Service!.State);
+        Assert.Equal(state, outcome.Dependent);
+        Assert.Contains(outcome.Log, line => line.StartsWith("sc failure Svc", StringComparison.Ordinal));
         Assert.Equal(@"CONTOSO\svc", outcome.Service.StartName);
         Assert.Contains("--label \"kept value\"", outcome.Service.PathName, StringComparison.Ordinal);
         Assert.Equal("new", Read("Svc.dll"));
         Assert.Equal("mine", Read("settings.json"));
+        Assert.Equal("mine", Read("logging.json"));
         Assert.Equal("state", Read(@"Output\state.db"));
         Assert.False(File.Exists(Path.Combine(_installed, "Retired.dll")));
         Assert.False(Directory.Exists(Path.Combine(_installed, ".rollback")));
         Assert.DoesNotContain("settings.json", InstalledRecord());
+        Assert.DoesNotContain("logging.json", InstalledRecord());
         // The permissions stay, and the warning names the switch.
         Assert.Contains(Users, outcome.Access[""].Keys);
         Assert.Contains(outcome.Warnings, warning => warning.Contains("Ordinary users can change files", StringComparison.Ordinal) && warning.Contains("-ProtectFolder", StringComparison.Ordinal));
@@ -134,6 +143,8 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Assert.DoesNotContain(Users, outcome.Access["Output"].Keys);
         Assert.StartsWith("Modify", outcome.Access["Output"][LocalService], StringComparison.Ordinal);
         Assert.DoesNotContain(outcome.Warnings, warning => warning.Contains("Ordinary users", StringComparison.Ordinal));
+        // The program names it as a folder inside the installation: <installation>\..\Elsewhere.
+        Assert.False(Directory.Exists(Path.Combine(_root, "Elsewhere")));
     }
 
     [WindowsTheory]
@@ -154,6 +165,53 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Assert.Equal("Earlier", outcome.Service.DisplayName);
         Assert.Equal(EarlierCommandLine, outcome.Service.PathName);
         Assert.Empty(Directory.GetDirectories(Path.Combine(_root, "Backup")));
+        Assert.Equal("Running", outcome.Dependent);
+        Assert.DoesNotContain(outcome.Log, line => line.StartsWith("sc failure", StringComparison.Ordinal) || line.StartsWith("describe", StringComparison.Ordinal));
+    }
+
+    [WindowsFact]
+    public async Task TheEarlierVersionIsRememberedUntilItRunsAgain()
+    {
+        CreatePackage();
+        InstallEarlierVersion();
+
+        var failed = await Deploy("powershell.exe", "always");
+        _service = failed.Service;
+        _dependent = failed.Dependent;
+        var repeated = await Deploy("powershell.exe");
+
+        Assert.Contains("it doesn't start", failed.Error, StringComparison.Ordinal);
+        Assert.Equal("Stopped", failed.Service!.State);
+        Assert.Null(repeated.Error);
+        Assert.Equal("Running", repeated.Service!.State);
+        Assert.Equal("Running", repeated.Dependent);
+        Assert.False(Directory.Exists(Path.Combine(_installed, ".rollback")));
+    }
+
+    [WindowsFact]
+    public async Task AnEarlierVersionThatAnotherUserCouldHaveWrittenIsNotUsed()
+    {
+        CreatePackage();
+        InstallEarlierVersion();
+        Write(_installed, @".rollback\Service.json", "{}");
+
+        var outcome = await Deploy("powershell.exe");
+
+        Assert.Contains("can't be trusted", outcome.Error, StringComparison.Ordinal);
+        Assert.Empty(outcome.Log);
+    }
+
+    [WindowsFact]
+    public async Task AFolderInThePlaceOfAFileIsFoundBeforeAnythingStops()
+    {
+        CreatePackage();
+        InstallEarlierVersion();
+        Directory.CreateDirectory(Path.Combine(_installed, "Added.dll"));
+
+        var outcome = await Deploy("powershell.exe");
+
+        Assert.Contains("has a folder where the package has a file: Added.dll", outcome.Error, StringComparison.Ordinal);
+        Assert.Empty(outcome.Log);
     }
 
     [WindowsFact]
@@ -192,16 +250,21 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         InstallEarlierVersion(state);
         // The power went out after the files were copied: the service is stopped and only .rollback has the old version.
         Write(_installed, @".rollback\Files\Svc.dll", "old");
+        File.Copy(_program.Path, Path.Combine(_installed, @".rollback\Files\Svc.exe"));
         Write(_installed, @".rollback\Service.json", JsonSerializer.Serialize(new
         {
-            PathName = EarlierCommandLine, StartName = @"CONTOSO\svc", DisplayName = "Earlier", State = state, CleanupFolders = Array.Empty<string>()
+            PathName = EarlierCommandLine, StartName = @"CONTOSO\svc", DisplayName = "Earlier", State = state,
+            Dependents = state == "Running" ? new[] { "Dependent" } : Array.Empty<string>(), CleanupFolders = Array.Empty<string>()
         }));
+        _rollbackIsOurs = true;
+        _dependent = "Stopped";
         Write(_installed, "Svc.dll", "new");
         _service = _service! with { State = "Stopped", PathName = _service.PathName + " --changed" };
 
         var outcome = await Deploy("powershell.exe", failure);
 
         Assert.Equal(state, outcome.Service!.State);
+        Assert.Equal(state, outcome.Dependent);
         Assert.Equal(failure == "none" ? "new" : "old", Read("Svc.dll"));
         Assert.Equal(failure == "none", outcome.Service.PathName.Contains("--changed", StringComparison.Ordinal));
         Assert.False(Directory.Exists(Path.Combine(_installed, ".rollback")));
@@ -239,6 +302,8 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
     }
 
     private ServiceState? _service;
+    private string _dependent = "Stopped";
+    private bool _rollbackIsOurs;
 
     private string EarlierCommandLine => $"\"{Path.Combine(_installed, "Svc.exe")}\" --config settings.json --label \"kept value\"";
 
@@ -249,6 +314,8 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Write(_package, "Svc.dll", "new");
         Write(_package, "Added.dll", "new");
         Write(_package, "settings.example.json", "example");
+        Write(_package, "logging.example.json", "example");
+        Write(_package, "logging.json", "published with the program");
         new DotNetPublishPipelineRunner(new NullLogger()).ServicePackager.TryCreateServicePackage(
             _package,
             "svc",
@@ -260,7 +327,8 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
                 Arguments = "--config settings.json",
                 GenerateInstallScript = false,
                 DelayedAutoStart = delayedAutoStart,
-                ConfigBootstrap = new[] { new DotNetPublishConfigBootstrapRule { SourcePath = "settings.example.json", DestinationPath = "settings.json" } },
+                ConfigBootstrap = new[] { new DotNetPublishConfigBootstrapRule { SourcePath = "settings.example.json", DestinationPath = "settings.json" }, new DotNetPublishConfigBootstrapRule { SourcePath = "logging.example.json", DestinationPath = "logging.json" } },
+                Recovery = new DotNetPublishServiceRecoveryOptions(),
                 FileCleanup = new DotNetPublishServiceFileCleanupOptions { LegacyFiles = new[] { "Retired.dll" } },
                 Deployment = new DotNetPublishServiceDeploymentOptions
                 {
@@ -269,6 +337,15 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
                         : null
                 }
             });
+
+        // Without elevation the administrators are replaced by this user and the check for elevation is skipped.
+        var script = File.ReadAllText(Path.Combine(_package, "Deploy-Service.ps1"));
+        const string check = "if (-not ([Security.Principal.WindowsPrincipal]";
+        Assert.Contains(check, script, StringComparison.Ordinal);
+        Assert.Contains("'S-1-5-32-544'", script, StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(_package, "Deploy-Service.ps1"), script
+            .Replace(check, "if ($false -and -not ([Security.Principal.WindowsPrincipal]", StringComparison.Ordinal)
+            .Replace("'S-1-5-32-544'", "([Security.Principal.WindowsIdentity]::GetCurrent().User)", StringComparison.Ordinal));
     }
 
     private void InstallEarlierVersion(string state = "Running", string startName = @"CONTOSO\svc")
@@ -279,8 +356,10 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Write(_installed, "Svc.dll", "old");
         Write(_installed, "Retired.dll", "old");
         Write(_installed, "settings.json", "mine");
+        Write(_installed, "logging.json", "mine");
         Write(_installed, @"Output\state.db", "state");
         _service = new ServiceState("Svc", EarlierCommandLine, startName, "Earlier", state, "Auto");
+        _dependent = state;
     }
 
     private Task<Outcome> Deploy(string powerShell, params (string Name, string Value)[] parameters)
@@ -288,16 +367,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
 
     private async Task<Outcome> Deploy(string powerShell, string failure, params (string Name, string Value)[] parameters)
     {
-        // Without elevation the administrators are replaced by this user and the check for elevation is skipped.
-        var script = File.ReadAllText(Path.Combine(_package, "Deploy-Service.ps1"));
-        const string check = "if (-not ([Security.Principal.WindowsPrincipal]";
-        Assert.Contains(check, script, StringComparison.Ordinal);
-        Assert.Contains("'S-1-5-32-544'", script, StringComparison.Ordinal);
-        File.WriteAllText(Path.Combine(_package, "Deploy-Service.ps1"), script
-            .Replace(check, "if ($false -and -not ([Security.Principal.WindowsPrincipal]", StringComparison.Ordinal)
-            .Replace("'S-1-5-32-544'", "([Security.Principal.WindowsIdentity]::GetCurrent().User)", StringComparison.Ordinal));
-
-        Write(_root, "Input.json", JsonSerializer.Serialize(new { Service = _service, Failure = failure, Installed = _installed, Parameters = parameters.ToDictionary(p => p.Name, p => p.Value) }));
+        Write(_root, "Input.json", JsonSerializer.Serialize(new { Service = _service, Dependent = _dependent, RollbackIsOurs = _rollbackIsOurs, Failure = failure, Installed = _installed, Parameters = parameters.ToDictionary(p => p.Name, p => p.Value) }));
         Write(_root, "Run.ps1", Harness);
         var start = new ProcessStartInfo(powerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(_root, "Run.ps1") }) start.ArgumentList.Add(argument);
@@ -339,7 +409,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
 
     public sealed record ServiceState(string Name, string PathName, string StartName, string DisplayName, string State, string StartMode);
 
-    public sealed record Outcome(string? Error, string[] Warnings, string[] Log, ServiceState? Service, Dictionary<string, Dictionary<string, string>> Access);
+    public sealed record Outcome(string? Error, string[] Warnings, string[] Log, ServiceState? Service, string Dependent, Dictionary<string, Dictionary<string, string>> Access);
 
     /// <summary>A program that prints the folders in its configuration, and refuses a broken one.</summary>
     public sealed class ServiceProgram : IDisposable
@@ -356,6 +426,8 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
                         if (args.Length != 3 || args[0] != "--folders" || args[1] != "--config") return 2;
                         if (System.IO.File.ReadAllText(args[2]).StartsWith("broken")) return 1;
                         System.Console.WriteLine(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(args[2]), "Output"));
+                        System.Console.WriteLine(System.AppDomain.CurrentDomain.BaseDirectory + "State");
+                        System.Console.WriteLine(System.IO.Path.GetDirectoryName(args[2]) + "\\..\\Elsewhere");
                         return 0;
                     }
                 }
@@ -381,25 +453,40 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         $global:installed = $in.Installed
         $global:svc = $in.Service
         $global:log = @()
+        $global:dependent = $in.Dependent
         $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
         & icacls.exe $PSScriptRoot /grant '*S-1-5-32-545:(OI)(CI)(M)' | Out-Null
+        if ($in.RollbackIsOurs) {
+            $rollback = Join-Path $in.Installed '.rollback'
+            & icacls.exe $rollback /setowner "*$me" | Out-Null
+            & icacls.exe $rollback /inheritance:r /grant:r "*${me}:(OI)(CI)(F)" '*S-1-5-18:(OI)(CI)(F)' | Out-Null
+        }
 
         function global:Test-NewVersion { (Get-Content -LiteralPath (Join-Path $global:installed 'Svc.dll') -Raw).Trim() -eq 'new' }
         function global:Get-CimInstance { param($ClassName, $Filter) if ($global:svc) { $global:svc.PSObject.Copy() } }
         function global:Get-Service {
             param($Name, $ErrorAction)
-            if ($global:svc) { [pscustomobject]@{ Name = $Name; Status = $global:svc.State } | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value { } -PassThru }
+            $dependents = [pscustomobject]@{ Name = 'Dependent'; Status = $global:dependent }, [pscustomobject]@{ Name = 'Unused'; Status = 'Stopped' }
+            if ($global:svc) { [pscustomobject]@{ Name = $Name; Status = $global:svc.State; DependentServices = $dependents } | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value { } -PassThru }
         }
-        function global:Stop-Service { param($Name, [switch]$Force, $ErrorAction) $global:log += "stop $Name"; $global:svc.State = 'Stopped' }
+        function global:Stop-Service { param($Name, [switch]$Force, $ErrorAction) $global:log += "stop $Name"; $global:svc.State = $global:dependent = 'Stopped' }
         function global:Start-Service {
             param($Name)
             $global:log += "start $Name"
+            if ($Name -eq 'Dependent') {
+                if ($global:svc.State -ne 'Running') { throw 'The service it depends on is stopped.' }
+                $global:dependent = 'Running'
+                return
+            }
+
+            if (-not (Test-Path -LiteralPath $global:svc.PathName.Split('"')[1])) { throw 'The program of the service is missing.' }
+            if ($global:failure -eq 'always') { throw 'The service did not start.' }
             if ($global:failure -eq 'start' -and (Test-NewVersion)) { throw 'The service did not start.' }
             $global:svc.State = if ($global:failure -eq 'exit' -and (Test-NewVersion)) { 'Stopped' } else { 'Running' }
         }
         function global:Start-Sleep { param($Seconds) }
         function global:Get-Credential { throw 'No password may be asked for.' }
-        function global:Set-Service { param($Name, $DisplayName, $Description) if ($DisplayName) { $global:svc.DisplayName = $DisplayName } }
+        function global:Set-Service { param($Name, $DisplayName, $Description) $global:log += "describe $Name"; if ($DisplayName) { $global:svc.DisplayName = $DisplayName } }
         function global:New-Service {
             param($Name, $BinaryPathName, $DisplayName, $Description, $StartupType, $Credential)
             $global:log += "create $Name"
@@ -408,6 +495,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         function global:Invoke-CimMethod {
             param($InputObject, $ClassName, $MethodName, $Arguments)
             $global:log += "$MethodName service"
+            if (Get-PSCallStack | Where-Object { "$($_.ScriptName)".StartsWith($global:installed) }) { throw 'A script of the installation runs with the rights of an administrator.' }
             if ($MethodName -eq 'Create') {
                 $global:svc = [pscustomobject]@{ Name = $Arguments.Name; PathName = $Arguments.PathName; StartName = $Arguments.StartName; DisplayName = $Arguments.DisplayName; State = 'Stopped'; StartMode = 'Auto' }
             } else {
@@ -427,7 +515,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         try { $null = & (Join-Path $PSScriptRoot 'Package\Deploy-Service.ps1') @parameters -WarningVariable +warnings -WarningAction SilentlyContinue } catch { $failed = "$_" }
 
         $access = [ordered]@{}
-        foreach ($path in '', 'settings.json', 'Output', 'Logs') {
+        foreach ($path in '', 'settings.json', 'Output', 'Logs', 'State') {
             $full = Join-Path $in.Installed $path
             if (-not (Test-Path -LiteralPath $full)) { continue }
             $access[$path] = [ordered]@{}
@@ -439,7 +527,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
             }
         }
 
-        $outcome = [ordered]@{ Error = $failed; Warnings = @($warnings | ForEach-Object { "$_" }); Log = @($global:log); Service = $global:svc; Access = $access }
+        $outcome = [ordered]@{ Error = $failed; Warnings = @($warnings | ForEach-Object { "$_" }); Log = @($global:log); Service = $global:svc; Dependent = $global:dependent; Access = $access }
         [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'Output.json'), ($outcome | ConvertTo-Json -Depth 5))
         exit 0
         """;

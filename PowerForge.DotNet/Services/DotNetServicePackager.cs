@@ -122,6 +122,11 @@ internal sealed partial class DotNetServicePackager
                     OnFailure = service.Recovery.OnFailure
                 },
             ConfigBootstrapFiles = bootstrapFiles,
+            ConfigBootstrapRetainedFiles = retainedBootstrapPaths
+                .Select(path => DotNetPublishPaths.GetRelativePath(outputDir, path).Replace('/', '\\'))
+                .Except(bootstrapFiles, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
             FileCleanup = CloneFileCleanup(service.FileCleanup),
             DelayedAutoStart = service.DelayedAutoStart,
             Deployment = ResolveDeployment(outputDir, serviceName, service.Deployment)

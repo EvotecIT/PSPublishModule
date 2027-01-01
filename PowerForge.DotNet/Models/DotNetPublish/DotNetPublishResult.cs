@@ -420,6 +420,12 @@ public sealed class DotNetPublishServicePackageResult
     public string[] ConfigBootstrapFiles { get; set; } = Array.Empty<string>();
 
     /// <summary>
+    /// Destinations of config bootstrap rules that were already in the output folder and were kept (relative paths).
+    /// The scripts never replace or clean up an installed one, just like <see cref="ConfigBootstrapFiles"/>.
+    /// </summary>
+    public string[] ConfigBootstrapRetainedFiles { get; set; } = Array.Empty<string>();
+
+    /// <summary>
     /// Files the service package ships, relative to the service folder, sorted. <c>Install-Service.ps1</c> uses
     /// this list to recognise files that an upgrade no longer ships.
     /// </summary>

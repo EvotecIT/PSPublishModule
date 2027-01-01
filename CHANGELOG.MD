@@ -2,7 +2,7 @@
 
 ## Unreleased
 ### What's Changed
-- A service package can install, update and roll back its own service. Set `Publish.Service.Deployment` to get `Deploy-Service.ps1`: run from the unpacked package, it keeps the account, start mode, command line and configuration of an installed service, and puts the earlier version back when the new one fails. `ProtectedFolder` leaves the installation folder to SYSTEM, administrators and the account of the service.
+- A service package can install, update and roll back its own service. Set `Publish.Service.Deployment` to get `Deploy-Service.ps1`: run from the unpacked package, it keeps the account, start mode, command line and configuration of an installed service, and puts the earlier version back when the new one fails. With `ProtectedFolder`, SYSTEM, administrators, the account of the service and the accounts in `ReadAccess` are the only ones who can open the folder of a new installation. An update changes the permissions of an existing folder only with `-ProtectFolder`.
 - `Install-Service.ps1` uses virtual accounts (`NT SERVICE\<name>`) without asking for a password, and `Publish.Service.DelayedAutoStart` registers a new service with a delayed start. File cleanup no longer moves a configuration made by `ConfigBootstrap` away when a later version stops making one.
 - `ServicePackage.json` names the generated scripts without the folder of the computer that built the package.
 - Winget manifests can carry a support and a privacy address, a long description, the release notes address, the commands and the command name of a portable program. An installer entry can also pick its file by publish style (`Style`), when one runtime is published in several.

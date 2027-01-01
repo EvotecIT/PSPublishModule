@@ -27,6 +27,10 @@
     Uses the new executable with the existing arguments and active configuration option.
 .PARAMETER Start
     Starts the service after registration succeeds.
+.PARAMETER InstallPath
+    Folder of the service. Defaults to the folder of this script. Deploy-Service.ps1 runs the script from the package.
+.PARAMETER Step
+    Registration leaves the description and the recovery actions of an existing service alone, and Settings changes only them.
 .PARAMETER SkipFileCleanup
     Leaves files that this version no longer ships in place. By default, when ServicePackage.json configures
     FileCleanup, files an earlier version shipped and this one does not are moved to a dated backup folder.
@@ -48,6 +52,9 @@ param(
     [switch]$PreserveExistingServiceBinPath,
     [switch]$PreserveExistingServiceArguments,
     [switch]$Start,
+    [string]$InstallPath,
+    [ValidateSet('All', 'Registration', 'Settings')]
+    [string]$Step = 'All',
     [switch]$SkipFileCleanup
 )
 $ErrorActionPreference = 'Stop'
@@ -62,7 +69,8 @@ $recoveryRestartDelayMilliseconds = @({{RecoveryRestartDelayMilliseconds}})
 $recoveryApplyToNonCrashFailures = {{RecoveryApplyToNonCrashFailures}}
 $recoveryFailureMode = '{{RecoveryFailureMode}}'
 
-$packageRoot = Split-Path -Parent $PSCommandPath
+$scriptRoot = Split-Path -Parent $PSCommandPath
+$packageRoot = if ($InstallPath) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallPath).TrimEnd('\') } else { $scriptRoot }
 $exePath = Join-Path -Path $packageRoot -ChildPath $binaryRelative
 
 if (-not (Test-Path -LiteralPath $exePath)) {
@@ -188,13 +196,14 @@ function Invoke-ServicePackageFileCleanup {
     param(
         [Parameter(Mandatory)][string]$Root,
 
+        [string]$MetadataPath = (Join-Path -Path $Root -ChildPath 'ServicePackage.json'),
+
         # Records the installed files without moving anything. Files earlier versions shipped stay recorded,
         # so a later install can still retire them.
         [switch]$RecordOnly
     )
 
     $root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
-    $metadataPath = Join-Path -Path $root -ChildPath 'ServicePackage.json'
     if (-not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) { return }
     $metadata = Get-Content -LiteralPath $metadataPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $cleanup = $metadata.FileCleanup
@@ -204,7 +213,7 @@ function Invoke-ServicePackageFileCleanup {
     $current = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList $comparer
     foreach ($file in @($metadata.Files)) { [void]$current.Add(([string]$file).Replace('/', '\').Trim('\')) }
     # A configuration made from an example belongs to the administrator, also when a later version no longer makes one.
-    $shipped = @($current | Where-Object { $_ -notin @($metadata.ConfigBootstrapFiles) })
+    $shipped = @($current | Where-Object { $_ -notin $metadata.ConfigBootstrapFiles -and $_ -notin $metadata.ConfigBootstrapRetainedFiles })
 
     $statePath = Join-Path -Path $root -ChildPath 'ServicePackage.Installed.json'
     $previous = @()
@@ -296,6 +305,31 @@ function Invoke-ServicePackageFileCleanup {
 
     # Files that could not be moved stay recognised, so the next install tries again.
     Write-ServicePackageInstalledFiles -Path $statePath -Files (@($shipped) + @($failed))
+}
+
+function Set-ServiceRecovery {
+    if (-not $recoveryConfigured) { return }
+    $recoveryActions = if ($recoveryEnabled) {
+        ($recoveryRestartDelayMilliseconds | ForEach-Object { "restart/$_" }) -join '/'
+    } else {
+        # Windows PowerShell 5.1 drops empty native arguments. The quoted payload
+        # preserves the required empty value for `sc.exe failure ... actions= ""`.
+        '""'
+    }
+    $recoveryActionsConfigured = Invoke-ServiceRecoveryCommand `
+        -Arguments @('failure', $ServiceName, 'reset=', [string]$recoveryResetPeriodSeconds, 'actions=', $recoveryActions) `
+        -Operation $(if ($recoveryEnabled) { 'configure recovery actions' } else { 'clear recovery actions' })
+    if ($recoveryActionsConfigured) {
+        [void](Invoke-ServiceRecoveryCommand `
+            -Arguments @('failureflag', $ServiceName, $(if ($recoveryEnabled -and $recoveryApplyToNonCrashFailures) { '1' } else { '0' })) `
+            -Operation 'configure the recovery failure flag')
+    }
+}
+
+if ($Step -eq 'Settings') {
+    Set-ServiceRecovery
+    Set-Service -Name $ServiceName -Description $Description
+    return
 }
 
 $binaryPathName = '"' + $exePath + '"'
@@ -411,7 +445,7 @@ if ($existing) {
         throw "Failed to update existing service '$ServiceName' (Win32_Service.Change=$returnValue)."
     }
 
-    Set-Service -Name $ServiceName -DisplayName $DisplayName -Description $Description
+    if ($Step -eq 'All') { Set-Service -Name $ServiceName -DisplayName $DisplayName -Description $Description }
 } else {
     if ($passwordlessAccount -and $Account -notin @('LocalSystem', 'NT AUTHORITY\SYSTEM')) {
         $createArguments = @{
@@ -433,28 +467,12 @@ if ($existing) {
     }
 }
 
-if ($recoveryConfigured) {
-    $recoveryActions = if ($recoveryEnabled) {
-        ($recoveryRestartDelayMilliseconds | ForEach-Object { "restart/$_" }) -join '/'
-    } else {
-        # Windows PowerShell 5.1 drops empty native arguments. The quoted payload
-        # preserves the required empty value for `sc.exe failure ... actions= ""`.
-        '""'
-    }
-    $recoveryActionsConfigured = Invoke-ServiceRecoveryCommand `
-        -Arguments @('failure', $ServiceName, 'reset=', [string]$recoveryResetPeriodSeconds, 'actions=', $recoveryActions) `
-        -Operation $(if ($recoveryEnabled) { 'configure recovery actions' } else { 'clear recovery actions' })
-    if ($recoveryActionsConfigured) {
-        [void](Invoke-ServiceRecoveryCommand `
-            -Arguments @('failureflag', $ServiceName, $(if ($recoveryEnabled -and $recoveryApplyToNonCrashFailures) { '1' } else { '0' })) `
-            -Operation 'configure the recovery failure flag')
-    }
-}
+if ($Step -eq 'All') { Set-ServiceRecovery }
 
 # The service is stopped or not yet started, so no shipped file is in use. Cleanup is housekeeping:
 # a failure is reported and never stops the service from starting.
 try {
-    Invoke-ServicePackageFileCleanup -Root $packageRoot -RecordOnly:$SkipFileCleanup
+    Invoke-ServicePackageFileCleanup -Root $packageRoot -MetadataPath (Join-Path -Path $scriptRoot -ChildPath 'ServicePackage.json') -RecordOnly:$SkipFileCleanup
 } catch {
     Write-Warning "File cleanup did not finish: $($_.Exception.Message)"
 }
