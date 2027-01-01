@@ -33,6 +33,18 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
         }
     }
 
+    [Theory]
+    [InlineData(2, 0.5)]
+    [InlineData(100, 10)]
+    public void Uploads_wait_for_the_servers_answer_for_a_part_of_the_request_timeout(int requestTimeout, double expectedWait)
+    {
+        var options = new ManagedModuleRepositoryClientOptions { RequestTimeout = TimeSpan.FromSeconds(requestTimeout) };
+
+        using var handler = Assert.IsType<SocketsHttpHandler>(ManagedModuleRepositoryClient.CreateDefaultHttpMessageHandler(options));
+
+        Assert.Equal(TimeSpan.FromSeconds(expectedWait), handler.Expect100ContinueTimeout);
+    }
+
     private static async Task RefuseAfterHeadersAsync(TcpListener listener)
     {
         using var connection = await listener.AcceptTcpClientAsync();
