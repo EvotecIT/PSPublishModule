@@ -74,8 +74,8 @@ internal sealed class YamlTextWriter
     /// <summary>Writes text of one or several lines. Unlike a scalar, it keeps its line breaks.</summary>
     public void WriteOptionalText(string key, string? value)
     {
-        var text = value?.Replace("\r\n", "\n").Replace('\r', '\n').Trim();
-        if (string.IsNullOrEmpty(text) || !text!.Contains('\n'))
+        var text = (value ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+        if (text.IndexOf('\n') < 0)
         {
             WriteOptionalScalar(key, text);
             return;
