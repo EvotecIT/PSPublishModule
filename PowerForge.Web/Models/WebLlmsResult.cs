@@ -158,6 +158,8 @@ public sealed class WebPipelineStepResult
     public bool Success { get; set; }
     /// <summary>True when step execution was skipped due to cache hit.</summary>
     public bool Cached { get; set; }
+    /// <summary>True when the step did not run because of the selected mode, tasks or split phase.</summary>
+    public bool Skipped { get; set; }
     /// <summary>Step duration in milliseconds.</summary>
     public long DurationMs { get; set; }
     /// <summary>Optional step message.</summary>

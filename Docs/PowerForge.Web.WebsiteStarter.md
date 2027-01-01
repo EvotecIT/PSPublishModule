@@ -124,6 +124,52 @@ This is compatible with both "standalone themes" and "themes that extend a vendo
    - After changing/removing public example routes, run a clean build or CI-mode pipeline before inspecting `_site`; fast incremental builds may keep stale generated pages.
    - If examples are enabled, verify the generated routes and the project metadata (`project_surface_examples`, `project_link_examples`, `project_local_examples_available`) after sync.
 
+## Local Builds: `Website/build.ps1`
+
+Every site has the same small `build.ps1`. It only finds a PSPublishModule checkout and calls
+`Build/Invoke-WebsiteBuild.ps1` there, which builds `powerforge-web` and runs `powerforge-web website-build`.
+Steps that only one site needs, such as generating its own data, go before or after that call.
+
+```powershell
+<#
+.SYNOPSIS
+    Builds this website with PowerForge. Use -Serve -Watch for a local preview and -CI for the strict checks.
+.DESCRIPTION
+    Needs a checkout of https://github.com/EvotecIT/PSPublishModule next to this repository, in EVOTEC_GITHUB_ROOT,
+    or named with -PowerForgeRoot or POWERFORGE_ROOT. Build/Invoke-WebsiteBuild.ps1 there explains the other parameters.
+#>
+[CmdletBinding()]
+param(
+    [switch] $Serve,
+    [switch] $Watch,
+    [switch] $Dev,
+    [switch] $Fast,
+    [switch] $NoDev,
+    [switch] $NoFast,
+    [int] $Port,
+    [string[]] $Only = @(),
+    [string[]] $Skip = @(),
+    [switch] $CI,
+    [switch] $SkipBuildTool,
+    [string] $PowerForgeRoot = $env:POWERFORGE_ROOT
+)
+
+$ErrorActionPreference = 'Stop'
+if (-not $PowerForgeRoot) {
+    $folders = @($env:EVOTEC_GITHUB_ROOT; for ($folder = Split-Path $PSScriptRoot; $folder; $folder = Split-Path $folder) { $folder })
+    $PowerForgeRoot = $folders | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'PSPublishModule' } |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_ 'Build/Invoke-WebsiteBuild.ps1') } | Select-Object -First 1
+}
+if (-not $PowerForgeRoot) { throw 'PSPublishModule was not found. Clone it next to this repository or use -PowerForgeRoot.' }
+
+$null = $PSBoundParameters.Remove('PowerForgeRoot')
+& (Join-Path $PowerForgeRoot 'Build/Invoke-WebsiteBuild.ps1') -WebsiteRoot $PSScriptRoot @PSBoundParameters
+```
+
+- `-Serve` uses the dev mode unless `-NoDev` or `-CI` is set. `-Watch` keeps rebuilding, and a failed build doesn't stop it.
+- A build that produces the site fails when `_site/404.html` is missing.
+- A site whose CI calls this script needs an engine lock that already contains `Build/Invoke-WebsiteBuild.ps1`.
+
 ## Multi-Project API Suite Starter
 
 If a site publishes APIs for multiple related projects or modules, prefer one engine-owned suite portal over several disconnected API roots.

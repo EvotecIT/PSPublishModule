@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### What's Changed
+- `powerforge-web website-build` builds a website from its `pipeline.json`, and can serve it and rebuild on changes. `Build/Invoke-WebsiteBuild.ps1` builds the tool from a checkout and runs it, so a website only needs a short `build.ps1`; the website starter guide has one to copy.
 - Installers that keep a service's settings on upgrade save whether it was running before Windows Installer stops it. Before, the saved state was always "Stopped", so an installer that restores it left the service stopped.
 - .NET publish can write a CycloneDX component list and the license texts of every package built into a program, including the .NET runtime of a native one. Set `Publish.Components`; publishing fails when a package has no license text.
 - .NET publish builds native (`AotSpeed`, `AotSize`) programs that reference libraries for .NET Standard or .NET Framework too, when the project sets `PublishAot` itself.
