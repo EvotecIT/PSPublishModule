@@ -19,7 +19,7 @@ public sealed partial class ModulePipelineInstallSigningTests
             WriteMinimalModule(sourceRoot.FullName, moduleName, "1.0.0");
             var installRoot = Directory.CreateDirectory(Path.Combine(root.FullName, "modules"));
             Directory.CreateDirectory(Path.Combine(installRoot.FullName, moduleName, "1.0.0"));
-            var hosted = new RecordingHostedOperations();
+            var hosted = new RecordingHostedOperations { MarkSignedFiles = true };
             var spec = CreateSpec(sourceRoot.FullName, moduleName, installRoot.FullName);
             var runner = new ModulePipelineRunner(
                 new NullLogger(),
@@ -540,7 +540,18 @@ public sealed partial class ModulePipelineInstallSigningTests
             SignedFilePaths.AddRange(verifiedPaths);
             if (MarkSignedFiles)
                 foreach (string path in verifiedPaths)
-                    File.AppendAllText(path, Environment.NewLine + "# synthetic delivery signature");
+                {
+                    // Like the signing script, refuse a changed manifest that still carries its old signature.
+                    if (manifestVersion is not null)
+                        Assert.DoesNotContain("# SIG # Begin signature block", File.ReadAllText(path), StringComparison.Ordinal);
+                    File.AppendAllText(path, string.Join(
+                        Environment.NewLine,
+                        string.Empty,
+                        "# SIG # Begin signature block",
+                        "# synthetic delivery signature",
+                        "# SIG # End signature block",
+                        string.Empty));
+                }
             if (manifestVersion is not null)
             {
                 if (FailInstallManifestSigning)
