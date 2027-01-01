@@ -46,6 +46,21 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
         Assert.Equal(TimeSpan.FromSeconds(expectedWait), handler.Expect100ContinueTimeout);
     }
 
+    [Fact]
+    public async Task Publish_sends_the_package_without_asking_when_the_server_rejects_the_question()
+    {
+        using var temp = new TemporaryDirectory();
+        var (path, bytes) = CreatePackage(temp);
+        using var handler = new GalleryHandler(bytes, Respond(HttpStatusCode.ExpectationFailed), Respond(HttpStatusCode.Created));
+        using var http = new HttpClient(handler);
+        var client = CreateClient(http, new NullLogger());
+
+        var result = await client.PublishPackageAsync(Gallery, path);
+
+        Assert.True(result.Published);
+        Assert.Equal(new bool?[] { true, false }, handler.AskedFirst);
+    }
+
     private static async Task RefuseAfterHeadersAsync(TcpListener listener)
     {
         using var connection = await listener.AcceptTcpClientAsync();
@@ -206,6 +221,7 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     private sealed class GalleryHandler(byte[] expectedPackage, params Func<HttpResponseMessage>[] responses) : HttpMessageHandler
     {
         public List<HttpMethod> Methods { get; } = new();
+        public List<bool?> AskedFirst { get; } = new();
         public string UploadEndpoint { get; init; } = "https://www.powershellgallery.com/api/v2/package";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -215,6 +231,7 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
             Assert.InRange(index, 0, responses.Length - 1);
             if (request.Method == HttpMethod.Put)
             {
+                AskedFirst.Add(request.Headers.ExpectContinue);
                 Assert.Equal(UploadEndpoint, request.RequestUri!.AbsoluteUri);
                 var part = Assert.Single(Assert.IsType<MultipartFormDataContent>(request.Content));
                 Assert.Equal(expectedPackage, await part.ReadAsByteArrayAsync(cancellationToken));

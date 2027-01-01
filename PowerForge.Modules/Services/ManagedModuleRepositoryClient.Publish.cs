@@ -156,7 +156,7 @@ public sealed partial class ManagedModuleRepositoryClient
         _logger.Info($"Uploading '{Path.GetFileName(package)}' ({uploadSize}) to {uploadTarget}.");
         var uploadTimer = System.Diagnostics.Stopwatch.StartNew();
         using var heartbeat = OperationHeartbeat.Start(_logger, $"Upload of '{Path.GetFileName(package)}' ({uploadSize}) to {uploadTarget}");
-        HttpRequestMessage CreateUploadRequest()
+        HttpRequestMessage CreateUploadRequest(bool askFirst)
         {
             var request = CreateRequest(HttpMethod.Put, new Uri(publishAddress), credential, "application/json");
             if (!string.IsNullOrWhiteSpace(apiKey))
@@ -171,7 +171,7 @@ public sealed partial class ManagedModuleRepositoryClient
 #endif
             // A server that refuses the package answers before the bytes are sent. Without this it closes the connection
             // in the middle of the upload, and the reason, such as HTTP 413, is lost.
-            request.Headers.ExpectContinue = true;
+            request.Headers.ExpectContinue = askFirst;
             request.Headers.TryAddWithoutValidation(NuGetClientVersionHeader, NuGetPublishProtocolClientVersion);
             var packageContent = new StreamContent(File.OpenRead(packageInput));
             packageContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
@@ -181,10 +181,22 @@ public sealed partial class ManagedModuleRepositoryClient
             return request;
         }
 
-        using var singleRequest = singleAttempt ? CreateUploadRequest() : null;
-        using var response = singleRequest is null
-            ? await SendWithPolicyAsync(CreateUploadRequest, cancellationToken).ConfigureAwait(false)
-            : await SendAttemptAsync(singleRequest, cancellationToken).ConfigureAwait(false);
+        async Task<HttpResponseMessage> UploadAsync(bool askFirst)
+        {
+            if (!singleAttempt)
+                return await SendWithPolicyAsync(() => CreateUploadRequest(askFirst), cancellationToken).ConfigureAwait(false);
+            using var request = CreateUploadRequest(askFirst);
+            return await SendAttemptAsync(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        var answer = await UploadAsync(askFirst: true).ConfigureAwait(false);
+        if (answer.StatusCode == System.Net.HttpStatusCode.ExpectationFailed)
+        {
+            // An old proxy may not know the question. It has not passed the package on, so sending it without asking is safe.
+            answer.Dispose();
+            answer = await UploadAsync(askFirst: false).ConfigureAwait(false);
+        }
+        using var response = answer;
         heartbeat.Dispose();
         _logger.Info($"Upload to {uploadTarget} finished with HTTP {(int)response.StatusCode} in {OperationDisplay.FormatDuration(uploadTimer.Elapsed)}.");
         if (response.StatusCode == System.Net.HttpStatusCode.Conflict)
