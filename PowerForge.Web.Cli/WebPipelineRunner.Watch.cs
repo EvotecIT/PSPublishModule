@@ -13,6 +13,17 @@ namespace PowerForge.Web.Cli;
 
 internal static partial class WebPipelineRunner
 {
+    /// <summary>
+    /// Leaves out the heavy tasks in development mode, unless tasks were selected or skipped explicitly.
+    /// </summary>
+    internal static void AddDevelopmentDefaults(List<string> onlyTasks, List<string> skipTasks)
+    {
+        if (onlyTasks.Count > 0 || skipTasks.Count > 0)
+            return;
+        skipTasks.Add("optimize");
+        skipTasks.Add("audit");
+    }
+
     internal static int WatchPipeline(
         string pipelinePath,
         WebConsoleLogger logger,
@@ -205,20 +216,7 @@ internal static partial class WebPipelineRunner
                 };
             }
 
-            foreach (var step in result.Steps)
-            {
-                if (step.Success)
-                    logger.Success($"{step.Task}: {step.Message}");
-                else
-                    logger.Error($"{step.Task}: {step.Message}");
-            }
-
-            logger.Info($"Pipeline duration: {result.DurationMs} ms");
-            if (!string.IsNullOrWhiteSpace(result.CachePath))
-                logger.Info($"Pipeline cache: {result.CachePath}");
-            if (!string.IsNullOrWhiteSpace(result.ProfilePath))
-                logger.Info($"Pipeline profile: {result.ProfilePath}");
-
+            WebCliCommandHandlers.WritePipelineResult(result, logger);
             onRunCompleted?.Invoke(result);
         }
     }
@@ -272,6 +270,12 @@ internal static partial class WebPipelineRunner
             using var doc = LoadPipelineDocumentWithExtends(pipelinePath, out var sourcePaths);
             pipelineInputs.AddRange(sourcePaths);
             var root = doc.RootElement;
+            // Every run writes these files, so they must not start the next one.
+            foreach (var key in new[] { "profilePath", "profile-path", "cachePath", "cache-path" })
+            {
+                if (GetString(root, key) is { } value && !string.IsNullOrWhiteSpace(value))
+                    AddRoot(ResolvePath(baseDir, value));
+            }
             if (root.TryGetProperty("steps", out var steps) && steps.ValueKind == JsonValueKind.Array)
             {
                 foreach (var step in steps.EnumerateArray())
