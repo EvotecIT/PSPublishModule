@@ -36,7 +36,8 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     [Theory]
     [InlineData(2, 0.5)]
     [InlineData(100, 10)]
-    public void Uploads_wait_for_the_servers_answer_for_a_part_of_the_request_timeout(int requestTimeout, double expectedWait)
+    [InlineData(-0.001, 10)]
+    public void Uploads_wait_for_the_servers_answer_for_a_part_of_the_request_timeout(double requestTimeout, double expectedWait)
     {
         var options = new ManagedModuleRepositoryClientOptions { RequestTimeout = TimeSpan.FromSeconds(requestTimeout) };
 
