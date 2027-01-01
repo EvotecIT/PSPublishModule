@@ -71,6 +71,17 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
                                     BackupPath = @"..\Backup",
                                     ProtectedPaths = new[] { "appsettings.json", " Logs " },
                                     LegacyFiles = new[] { "*.xml", "Email" }
+                                },
+                                DelayedAutoStart = true,
+                                Deployment = new DotNetPublishServiceDeploymentOptions
+                                {
+                                    InstallPath = @"%ProgramFiles%\Contoso",
+                                    ProtectedFolder = new DotNetPublishServiceProtectedFolderOptions
+                                    {
+                                        ReadAccess = new[] { "S-1-5-32-573" },
+                                        WritablePaths = new[] { " Logs " },
+                                        WritablePathsCommand = new[] { "paths", "--all" }
+                                    }
                                 }
                             }
                         }
@@ -103,6 +114,47 @@ public sealed class DotNetPublishPipelineRunnerServicePackageTests
             Assert.Equal(@"..\Backup", service.FileCleanup.BackupPath);
             Assert.Equal(new[] { "appsettings.json", "Logs" }, service.FileCleanup.ProtectedPaths);
             Assert.Equal(new[] { "*.xml", "Email" }, service.FileCleanup.LegacyFiles);
+            Assert.True(service.DelayedAutoStart);
+            Assert.Equal(@"%ProgramFiles%\Contoso", service.Deployment!.InstallPath);
+            Assert.Equal(new[] { "S-1-5-32-573" }, service.Deployment.ProtectedFolder!.ReadAccess);
+            Assert.Equal(new[] { "Logs" }, service.Deployment.ProtectedFolder.WritablePaths);
+            Assert.Equal(new[] { "paths", "--all" }, service.Deployment.ProtectedFolder.WritablePathsCommand);
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Fact]
+    public void TryCreateServicePackage_MetadataNamesTheScriptsWithoutTheFolderOfTheBuild()
+    {
+        var root = CreateTempRoot();
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "Svc.exe"), "dummy");
+            var options = new DotNetPublishServicePackageOptions
+            {
+                ServiceName = "Svc",
+                ExecutablePath = "Svc.exe",
+                GenerateInstallScript = false,
+                Deployment = new DotNetPublishServiceDeploymentOptions()
+            };
+
+            var result = new DotNetPublishPipelineRunner(new NullLogger()).ServicePackager.TryCreateServicePackage(root, "svc", "win-x64", options);
+
+            using var metadata = System.Text.Json.JsonDocument.Parse(File.ReadAllText(result.MetadataPath));
+            string? Value(string name) => metadata.RootElement.GetProperty(name).GetString();
+            Assert.Equal("Install-Service.ps1", Value("InstallScriptPath"));
+            Assert.Equal("Uninstall-Service.ps1", Value("UninstallScriptPath"));
+            Assert.Equal("Deploy-Service.ps1", Value("DeployScriptPath"));
+            Assert.Equal("ServicePackage.json", Value("MetadataPath"));
+            Assert.Equal(Path.Combine(root, "Deploy-Service.ps1"), result.DeployScriptPath);
+            Assert.Contains("Deploy-Service.ps1", result.Files);
+            Assert.Equal(@"%ProgramFiles%\Svc", metadata.RootElement.GetProperty("Deployment").GetProperty("InstallPath").GetString());
+
+            options.Deployment.ProtectedFolder = new DotNetPublishServiceProtectedFolderOptions { WritablePaths = new[] { @"..\Other" } };
+            Assert.Throws<InvalidOperationException>(() => new DotNetPublishPipelineRunner(new NullLogger()).ServicePackager.TryCreateServicePackage(root, "svc", "win-x64", options));
         }
         finally
         {

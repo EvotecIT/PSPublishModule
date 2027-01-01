@@ -102,7 +102,7 @@ Depending on config, the run can emit:
 
 - published output folders
 - zip artifacts
-- service scripts (`Install-Service.ps1`, `Uninstall-Service.ps1`, `Run-Once.ps1`)
+- service scripts (`Install-Service.ps1`, `Uninstall-Service.ps1`, `Run-Once.ps1`, `Deploy-Service.ps1`)
 - MSI prepare/build outputs
 - Microsoft Store / MSIX package outputs (`*.msix`, `*.msixbundle`, `*.msixupload`, `*.appxsym`)
 - benchmark gate results
@@ -131,6 +131,35 @@ Set `Publish.Service.FileCleanup` to have `Install-Service.ps1` remove files tha
 - `ProtectedPaths` never move, even when they were shipped.
 - A pattern without a folder separator matches names directly in the service folder; a pattern that matches a folder covers everything inside it. Junctions and symbolic links are not followed.
 - `-SkipFileCleanup` on `Install-Service.ps1` leaves everything in place. A file that can't be moved stays recognised, and the next install tries again.
+
+## Install and Update a Service From Its Package
+
+`Install-Service.ps1` registers the program beside it. Set `Publish.Service.Deployment` to add `Deploy-Service.ps1`, which also copies the files: unpack the package outside the installation folder and run it there, elevated. Nothing else is needed on the server.
+
+```json
+"Service": {
+  "ServiceName": "Contoso",
+  "Arguments": "--config \"contoso.json\"",
+  "ConfigBootstrap": [ { "SourcePath": "contoso.example.json", "DestinationPath": "contoso.json" } ],
+  "Deployment": {
+    "InstallPath": "%ProgramFiles%\\Contoso",
+    "ProtectedFolder": {
+      "WritablePaths": [ "Logs" ],
+      "WritablePathsCommand": [ "--folders" ]
+    }
+  }
+}
+```
+
+- **A new service** goes into `InstallPath` (default `%ProgramFiles%\<ServiceName>`) or the folder in `-InstallPath`. Files from `ConfigBootstrap` are copied only when they are missing. When `-ConfigPath` names a file with the same name in another folder, it is made there. The service starts unless a configuration was just made; then the script names the file to edit.
+- **An update** finds the folder of the installed service and keeps its account, start mode, command line, configuration and every file the package doesn't ship. If the new version can't be copied, registered or started, or stops within five seconds, the earlier files and registration come back. An earlier account with a password can't be restored, so the error says what is left to do. An interrupted update leaves a `.rollback` folder in the installation; run the script again to finish it.
+- `-WhatIf` shows what would happen. `-Account` sets the account of a new service or changes it.
+- The script returns the installation folder, the configuration and whether the service is new, so a product's own script can do what remains.
+- Don't use it for a service that an MSI installed: Windows Installer would not know about the new files.
+
+`ProtectedFolder` is off unless you set it. It leaves the folder of a new installation to SYSTEM, administrators and the account of the service, which can read the program and change files only in `WritablePaths` and the folders that `WritablePathsCommand` prints. The command is run as `<program> <arguments> --config <path>`; it prints a full path on each line and exits with 0. `ReadAccess` names further accounts that can read the folder. An update leaves permissions alone, and warns when ordinary users can read or change files. `-ProtectFolder` then applies the permissions, and also gives a new `-Account` its access. Folders outside the installation are only named in the warning.
+
+`DelayedAutoStart` registers a new service with a delayed automatic start. Accounts without a password, including `NT SERVICE\<name>`, are used without asking for one.
 
 ## Style Choices
 

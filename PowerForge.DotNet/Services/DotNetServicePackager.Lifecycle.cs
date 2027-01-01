@@ -291,7 +291,7 @@ internal sealed partial class DotNetServicePackager
             "binPath=",
             binPath,
             "start=",
-            "auto",
+            package.DelayedAutoStart ? "delayed-auto" : "auto",
             "DisplayName=",
             string.IsNullOrWhiteSpace(package.DisplayName) ? serviceName : package.DisplayName
         };

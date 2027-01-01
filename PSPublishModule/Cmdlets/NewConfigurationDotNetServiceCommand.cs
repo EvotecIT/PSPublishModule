@@ -92,6 +92,19 @@ public sealed class NewConfigurationDotNetServiceCommand : PSCmdlet
     public DotNetPublishServiceFileCleanupOptions? FileCleanup { get; set; }
 
     /// <summary>
+    /// Registers a new service with a delayed automatic start. An update keeps the start mode of the installed service.
+    /// </summary>
+    [Parameter]
+    public bool DelayedAutoStart { get; set; }
+
+    /// <summary>
+    /// Optional installation from the package. Generates Deploy-Service.ps1, which installs the service or updates the
+    /// installed one and puts the earlier version back when that fails.
+    /// </summary>
+    [Parameter]
+    public DotNetPublishServiceDeploymentOptions? Deployment { get; set; }
+
+    /// <summary>
     /// Emits a <see cref="DotNetPublishServicePackageOptions"/> object.
     /// </summary>
     protected override void ProcessRecord()
@@ -111,7 +124,9 @@ public sealed class NewConfigurationDotNetServiceCommand : PSCmdlet
             ConfigBootstrap = (ConfigBootstrap ?? System.Array.Empty<DotNetPublishConfigBootstrapRule>())
                 .Where(r => r is not null)
                 .ToArray(),
-            FileCleanup = FileCleanup
+            FileCleanup = FileCleanup,
+            DelayedAutoStart = DelayedAutoStart,
+            Deployment = Deployment
         });
     }
 

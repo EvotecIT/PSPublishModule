@@ -405,6 +405,9 @@ public sealed class DotNetPublishServicePackageResult
     /// <summary>Path to generated Run-Once.ps1 when created.</summary>
     public string? RunOnceScriptPath { get; set; }
 
+    /// <summary>Path to generated Deploy-Service.ps1 when created.</summary>
+    public string? DeployScriptPath { get; set; }
+
     /// <summary>Path to generated ServicePackage.json metadata file.</summary>
     public string MetadataPath { get; set; } = string.Empty;
 
@@ -421,6 +424,12 @@ public sealed class DotNetPublishServicePackageResult
     /// this list to recognise files that an upgrade no longer ships.
     /// </summary>
     public string[] Files { get; set; } = Array.Empty<string>();
+
+    /// <summary>Whether a new service gets a delayed automatic start.</summary>
+    public bool DelayedAutoStart { get; set; }
+
+    /// <summary>Optional installation settings used by <c>Deploy-Service.ps1</c>.</summary>
+    public DotNetPublishServiceDeploymentOptions? Deployment { get; set; }
 
     /// <summary>Optional upgrade cleanup applied by <c>Install-Service.ps1</c>.</summary>
     public DotNetPublishServiceFileCleanupOptions? FileCleanup { get; set; }

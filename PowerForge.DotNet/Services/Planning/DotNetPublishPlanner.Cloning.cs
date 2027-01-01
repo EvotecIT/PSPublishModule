@@ -387,7 +387,28 @@ internal static partial class DotNetPublishPlanner
             Lifecycle = CloneServiceLifecycleOptions(service.Lifecycle),
             Recovery = CloneServiceRecoveryOptions(service.Recovery),
             ConfigBootstrap = CloneConfigBootstrapRules(service.ConfigBootstrap),
-            FileCleanup = CloneServiceFileCleanupOptions(service.FileCleanup)
+            FileCleanup = CloneServiceFileCleanupOptions(service.FileCleanup),
+            DelayedAutoStart = service.DelayedAutoStart,
+            Deployment = CloneServiceDeploymentOptions(service.Deployment)
+        };
+    }
+
+    private static DotNetPublishServiceDeploymentOptions? CloneServiceDeploymentOptions(DotNetPublishServiceDeploymentOptions? deployment)
+    {
+        if (deployment is null) return null;
+        var folder = deployment.ProtectedFolder;
+        return new DotNetPublishServiceDeploymentOptions
+        {
+            InstallPath = string.IsNullOrWhiteSpace(deployment.InstallPath) ? null : deployment.InstallPath!.Trim(),
+            ProtectedFolder = folder is null
+                ? null
+                : new DotNetPublishServiceProtectedFolderOptions
+                {
+                    ReadAccess = NormalizeStrings(folder.ReadAccess),
+                    WritablePaths = NormalizeStrings(folder.WritablePaths),
+                    // Arguments keep their order and repetitions.
+                    WritablePathsCommand = folder.WritablePathsCommand?.ToArray() ?? Array.Empty<string>()
+                }
         };
     }
 

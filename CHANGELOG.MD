@@ -2,6 +2,9 @@
 
 ## Unreleased
 ### What's Changed
+- A service package can install, update and roll back its own service. Set `Publish.Service.Deployment` to get `Deploy-Service.ps1`: run from the unpacked package, it keeps the account, start mode, command line and configuration of an installed service, and puts the earlier version back when the new one fails. `ProtectedFolder` leaves the installation folder to SYSTEM, administrators and the account of the service.
+- `Install-Service.ps1` uses virtual accounts (`NT SERVICE\<name>`) without asking for a password, and `Publish.Service.DelayedAutoStart` registers a new service with a delayed start. File cleanup no longer moves a configuration made by `ConfigBootstrap` away when a later version stops making one.
+- `ServicePackage.json` names the generated scripts without the folder of the computer that built the package.
 - `powerforge-web website-build` builds a website from its `pipeline.json`, and can serve it and rebuild on changes. `Build/Invoke-WebsiteBuild.ps1` builds the tool from a checkout and runs it, so a website only needs a short `build.ps1`; the website starter guide has one to copy.
 - Installers that keep a service's settings on upgrade save whether it was running before Windows Installer stops it. Before, the saved state was always "Stopped", so an installer that restores it left the service stopped.
 - .NET publish can write a CycloneDX component list and the license texts of every package built into a program, including the .NET runtime of a native one. Set `Publish.Components`; publishing fails when a package has no license text.

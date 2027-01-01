@@ -54,6 +54,7 @@ $ErrorActionPreference = 'Stop'
 
 $binaryRelative = '{{ExecutableRelativePath}}'
 $arguments = '{{Arguments}}'
+$delayedAutoStart = {{DelayedAutoStart}}
 $recoveryConfigured = {{RecoveryConfigured}}
 $recoveryEnabled = {{RecoveryEnabled}}
 $recoveryResetPeriodSeconds = {{RecoveryResetPeriodSeconds}}
@@ -68,35 +69,7 @@ if (-not (Test-Path -LiteralPath $exePath)) {
     throw "Service binary not found: $exePath"
 }
 
-function Get-CommandLineTokens {
-    param([string]$CommandLine)
-
-    # Keep original spans; option-like text inside a quoted value is never an option.
-    # A quote changes the Windows argument boundary only after an even number of backslashes.
-    $tokenStart = -1
-    $quoted = $false
-    $backslashes = 0
-    for ($index = 0; $index -le $CommandLine.Length; $index++) {
-        if ($index -eq $CommandLine.Length -or ([char]::IsWhiteSpace($CommandLine[$index]) -and -not $quoted)) {
-            if ($tokenStart -ge 0) {
-                $text = $CommandLine.Substring($tokenStart, $index - $tokenStart)
-                $equals = $text.IndexOf('=')
-                $optionName = if ($equals -ge 0) { $text.Substring(0, $equals) } else { $text }
-                # Classify only fixed option names, including whole-token quotes. Values stay raw.
-                # Escaped literal quotes leave a backslash and cannot match these ASCII names.
-                [pscustomobject]@{ Index = $tokenStart; Length = $index - $tokenStart; OptionName = $optionName.Replace('"', ''); HasEquals = $equals -ge 0 }
-                $tokenStart = -1
-            }
-            $backslashes = 0
-            continue
-        }
-        if ($tokenStart -lt 0) { $tokenStart = $index }
-        $character = $CommandLine[$index]
-        if ($character -eq '"' -and $backslashes % 2 -eq 0) { $quoted = -not $quoted }
-        if ($character -eq '\') { $backslashes++ } else { $backslashes = 0 }
-    }
-    if ($quoted) { throw 'The service command line contains an unterminated quoted argument.' }
-}
+{{ServiceFunctions}}
 
 function Set-CommandLineOption {
     param(
@@ -230,6 +203,8 @@ function Invoke-ServicePackageFileCleanup {
     $comparer = [System.StringComparer]::OrdinalIgnoreCase
     $current = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList $comparer
     foreach ($file in @($metadata.Files)) { [void]$current.Add(([string]$file).Replace('/', '\').Trim('\')) }
+    # A configuration made from an example belongs to the administrator, also when a later version no longer makes one.
+    $shipped = @($current | Where-Object { $_ -notin @($metadata.ConfigBootstrapFiles) })
 
     $statePath = Join-Path -Path $root -ChildPath 'ServicePackage.Installed.json'
     $previous = @()
@@ -266,7 +241,7 @@ function Invoke-ServicePackageFileCleanup {
     }
 
     if ($RecordOnly) {
-        Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($candidates))
+        Write-ServicePackageInstalledFiles -Path $statePath -Files (@($shipped) + @($candidates))
         return
     }
 
@@ -281,7 +256,7 @@ function Invoke-ServicePackageFileCleanup {
         if ($backupRoot.Equals($root, [System.StringComparison]::OrdinalIgnoreCase) -or
             $backupRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
             Write-Warning "The file cleanup backup folder is inside the service folder ($backupRoot); old files were left in place."
-            Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($candidates))
+            Write-ServicePackageInstalledFiles -Path $statePath -Files (@($shipped) + @($candidates))
             return
         }
         $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -320,7 +295,7 @@ function Invoke-ServicePackageFileCleanup {
     }
 
     # Files that could not be moved stay recognised, so the next install tries again.
-    Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($failed))
+    Write-ServicePackageInstalledFiles -Path $statePath -Files (@($shipped) + @($failed))
 }
 
 $binaryPathName = '"' + $exePath + '"'
@@ -396,7 +371,7 @@ $servicePassword = $Password
 if ($Account -eq 'NT AUTHORITY\SYSTEM') { $Account = 'LocalSystem' }
 if ($Account -eq 'LocalService') { $Account = 'NT AUTHORITY\LocalService' }
 if ($Account -eq 'NetworkService') { $Account = 'NT AUTHORITY\NetworkService' }
-$passwordlessAccount = $Account -in @('LocalSystem', 'NT AUTHORITY\SYSTEM', 'LocalService', 'NT AUTHORITY\LocalService', 'NetworkService', 'NT AUTHORITY\NetworkService') -or $Account.EndsWith('$')
+$passwordlessAccount = Test-PasswordlessAccount -Name $Account
 $changeAccount = $PSBoundParameters.ContainsKey('Account') -and
     ($null -eq $service -or $Account -ne $service.StartName -or $PSBoundParameters.ContainsKey('Password'))
 $needsCredential = ($null -eq $service -or $changeAccount) -and
@@ -451,6 +426,10 @@ if ($existing) {
         Set-Service -Name $ServiceName -Description $Description
     } else {
         New-Service @newServiceParams | Out-Null
+    }
+    if ($delayedAutoStart) {
+        $output = & sc.exe config $ServiceName start= delayed-auto 2>&1
+        if ($LASTEXITCODE -ne 0) { Write-Warning "The service '$ServiceName' starts without a delay (sc.exe exit $LASTEXITCODE). $($output -join ' ')" }
     }
 }
 
