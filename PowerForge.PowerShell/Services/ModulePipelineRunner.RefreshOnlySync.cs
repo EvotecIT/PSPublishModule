@@ -99,14 +99,14 @@ public sealed partial class ModulePipelineRunner
             File.Exists(stagingPsm1Path) &&
             SourceCanUseGeneratedBuildBootstrapper(plan, sourcePsm1Path))
         {
-            CopyGeneratedBootstrapperWithoutSignature(stagingPsm1Path, sourcePsm1Path);
+            CopyWithoutSignature(stagingPsm1Path, sourcePsm1Path);
             copiedGeneratedBootstrapper = true;
         }
 
         return copiedGeneratedBootstrapper;
     }
 
-    private static void CopyGeneratedBootstrapperWithoutSignature(string sourcePath, string destinationPath)
+    private static void CopyWithoutSignature(string sourcePath, string destinationPath)
     {
         var content = File.ReadAllText(sourcePath);
         var unsignedContent = RemoveAuthenticodeSignatureBlock(content);

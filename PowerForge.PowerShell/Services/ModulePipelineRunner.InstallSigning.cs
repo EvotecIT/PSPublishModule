@@ -32,6 +32,10 @@ public sealed partial class ModulePipelineRunner
             ?? throw new InvalidOperationException("Signing is enabled but no signing options were provided.");
         installManifestSigning.OverwriteSigned = true;
 
+        // The version change invalidated the copied signature, and signing refuses files whose signature
+        // doesn't match. Drop the stale block so the manifest is signed as new content.
+        CopyWithoutSignature(manifestPath, manifestPath);
+
         var signingResult = _hostedOperations.SignModuleOutput(
             plan.ModuleName,
             Path.GetDirectoryName(manifestPath)
