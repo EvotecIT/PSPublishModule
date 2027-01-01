@@ -78,6 +78,49 @@ public class WingetManifestWriterTests
         Assert.DoesNotContain("PackageLocale:", installer);
     }
 
+    [Fact]
+    public void Build_WritesPublisherDetailsAndThePortableCommand()
+    {
+        var winget = new PowerForgeReleaseWingetOptions();
+        var package = CreatePackage();
+        package.PrivacyUrl = "https://example.test/privacy";
+        package.PublisherSupportUrl = "https://example.test/issues";
+        package.Description = "Reads \"files\": fast.\r\n\r\nRuns on C:\\ too.";
+        package.ReleaseNotesUrl = "https://example.test/v{PackageVersion}";
+        package.Commands = new[] { "tool" };
+
+        var locale = WingetManifestWriter.BuildDefaultLocale(winget, package, "1.2.3");
+        var installer = WingetManifestWriter.Build(winget, package, "1.2.3", new[]
+        {
+            new WingetManifestInstallerEntry
+            {
+                Architecture = "x64", NestedInstallerType = "portable", RelativeFilePath = "tool.exe", PortableCommandAlias = "tool",
+                InstallerUrl = "https://example.test/tool.zip", InstallerSha256 = "ABC123"
+            }
+        });
+
+        Assert.Contains("PrivacyUrl: \"https://example.test/privacy\"", locale);
+        Assert.Contains("PublisherSupportUrl: \"https://example.test/issues\"", locale);
+        Assert.Contains("\nDescription: \"Reads \\\"files\\\": fast.\\n\\nRuns on C:\\\\ too.\"", locale);
+        Assert.Contains("ReleaseNotesUrl: \"https://example.test/v1.2.3\"", locale);
+        Assert.Contains("Commands:\n- tool\n".Replace("\n", Environment.NewLine), installer);
+        Assert.Contains("  NestedInstallerFiles:\n  - RelativeFilePath: tool.exe\n    PortableCommandAlias: tool\n".Replace("\n", Environment.NewLine), installer);
+    }
+
+    [Fact]
+    public void InstallerStyle_SelectsOneOfSeveralBuildsForTheSameRuntime()
+    {
+        var assets = new[] { "FrameworkDependent", "PortableCompat" }.Select(style => new PowerForgeReleaseAssetEntry
+        {
+            Path = style + ".zip", Category = PowerForgeReleaseAssetCategory.Portable, Target = "Tool", Runtime = "win-x64", Style = style
+        }).ToArray();
+        var installer = new PowerForgeReleaseWingetInstaller { Target = "Tool", Runtime = "win-x64" };
+
+        Assert.Throws<InvalidOperationException>(() => PowerForgeWingetReleaseOutputs.ResolveWingetInstallerAsset(installer, CreatePackage(), assets));
+        installer.Style = DotNetPublishStyle.PortableCompat;
+        Assert.Equal("PortableCompat.zip", PowerForgeWingetReleaseOutputs.ResolveWingetInstallerAsset(installer, CreatePackage(), assets).Path);
+    }
+
     [Theory]
     [InlineData("x64", "1.2.3", false)]
     [InlineData("arm64", "1.2.3", false)]

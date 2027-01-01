@@ -225,6 +225,8 @@ Example Winget generation from staged assets:
       "PackageName": "ExampleApp Tray",
       "License": "MIT",
       "ShortDescription": "Windows tray app for ExampleApp.",
+      "PrivacyUrl": "https://example.org/privacy",
+      "ReleaseNotesUrl": "https://github.com/ExampleOrg/ExampleApp/releases/tag/v{PackageVersion}",
       "Installers": [
         {
           "Category": "Portable",
@@ -243,6 +245,8 @@ Example Winget generation from staged assets:
 - `InstallerUrlTemplate` tokens are URL-encoded automatically
 - `{FileName}` resolves to the staged filename after any `*NameTemplate` rewrite, not the raw internal artifact filename
 - when `--stage-root` (or `Outputs.Staging.RootPath`) is active, a relative `Winget.OutputPath` is resolved under that active staged release root so per-run `UploadReady\<release-id>\Winget` layouts work without hard-coded absolute paths
+- `PublisherSupportUrl`, `PrivacyUrl`, `Description`, `ReleaseNotesUrl`, `Commands` and an installer's `PortableCommandAlias` are optional and written as given. winget-pkgs reviewers can ask for a `PrivacyUrl` before they accept a package
+- set an installer's `Style` when the same target and runtime is published in several styles, such as `FrameworkDependent` and `PortableCompat`
 - set `NestedInstallerType` explicitly for archive-based installers when you want a reusable config that is not implicitly “portable zip only”
 - PowerForge writes a version, installer, and default-locale YAML file together under `Winget/<PackageIdentifier>/<PackageVersion>/`. The three files are included in staged release assets and use the same package identifier and version.
 - `Winget.Submission.Mode: "Manifest"` submits that directory via `wingetcreate submit <manifest-directory>`, while `"Update"` calls `wingetcreate update <PackageIdentifier> --urls ... --version ... --submit` for existing Winget packages
