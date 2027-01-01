@@ -367,13 +367,18 @@
               "PackageLocale": { "type": [ "string", "null" ] },
               "Publisher": { "type": "string" },
               "PublisherUrl": { "type": [ "string", "null" ] },
+              "PublisherSupportUrl": { "type": [ "string", "null" ] },
+              "PrivacyUrl": { "type": [ "string", "null" ] },
               "PackageName": { "type": "string" },
               "PackageUrl": { "type": [ "string", "null" ] },
               "License": { "type": "string" },
               "LicenseUrl": { "type": [ "string", "null" ] },
               "ShortDescription": { "type": "string" },
+              "Description": { "type": [ "string", "null" ] },
               "Moniker": { "type": [ "string", "null" ] },
               "Tags": { "type": "array", "items": { "type": "string" } },
+              "ReleaseNotesUrl": { "type": [ "string", "null" ], "description": "Address of the release notes. {PackageVersion} is replaced." },
+              "Commands": { "type": "array", "items": { "type": "string" }, "description": "Commands people run after the installation." },
               "Platform": { "type": "array", "items": { "type": "string" } },
               "MinimumOSVersion": { "type": [ "string", "null" ] },
               "ManifestVersion": { "type": [ "string", "null" ] },
@@ -388,6 +393,11 @@
                     "Target": { "type": [ "string", "null" ] },
                     "Runtime": { "type": [ "string", "null" ] },
                     "Framework": { "type": [ "string", "null" ] },
+                    "Style": {
+                      "type": [ "string", "null" ],
+                      "enum": [ "Portable", "PortableCompat", "PortableSize", "SelfContained", "FrameworkDependent", "AotSpeed", "AotSize", null ],
+                      "description": "Publish style of the asset. Needed when one runtime is published in several styles."
+                    },
                     "Architecture": { "type": [ "string", "null" ] },
                     "InstallerType": { "type": [ "string", "null" ] },
                     "NestedInstallerType": {
@@ -395,6 +405,7 @@
                       "description": "Optional nested installer type for archive-based installers. Set this explicitly for reusable configs instead of relying on portable-only assumptions."
                     },
                     "RelativeFilePath": { "type": [ "string", "null" ] },
+                    "PortableCommandAlias": { "type": [ "string", "null" ], "description": "Command name winget creates for a portable program." },
                     "UrlTemplate": { "type": [ "string", "null" ] }
                   }
                 }

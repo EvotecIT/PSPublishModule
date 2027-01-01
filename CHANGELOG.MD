@@ -2,6 +2,7 @@
 
 ## Unreleased
 ### What's Changed
+- Winget manifests can carry a support and a privacy address, a long description, the release notes address, the commands and the command name of a portable program. An installer entry can also pick its file by publish style (`Style`), when one runtime is published in several.
 - Installers that keep a service's settings on upgrade save whether it was running before Windows Installer stops it. Before, the saved state was always "Stopped", so an installer that restores it left the service stopped.
 - .NET publish can write a CycloneDX component list and the license texts of every package built into a program, including the .NET runtime of a native one. Set `Publish.Components`; publishing fails when a package has no license text.
 - .NET publish builds native (`AotSpeed`, `AotSize`) programs that reference libraries for .NET Standard or .NET Framework too, when the project sets `PublishAot` itself.

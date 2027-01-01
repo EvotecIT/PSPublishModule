@@ -44,6 +44,7 @@ internal static class WingetManifestWriter
         writer.WriteScalar("InstallerType", installerType);
         writer.WriteSequence("Platform", package.Platform);
         writer.WriteOptionalScalar("MinimumOSVersion", package.MinimumOSVersion);
+        writer.WriteSequence("Commands", package.Commands);
         writer.WriteKey("Installers");
         foreach (var installer in installers)
         {
@@ -72,6 +73,8 @@ internal static class WingetManifestWriter
                 {
                     writer.WriteKey("NestedInstallerFiles");
                     writer.WriteSequenceItem("RelativeFilePath", installer.RelativeFilePath!);
+                    using (writer.Indent())
+                        writer.WriteOptionalScalar("PortableCommandAlias", installer.PortableCommandAlias);
                 }
             }
         }
@@ -102,13 +105,17 @@ internal static class WingetManifestWriter
         writer.WriteScalar("PackageLocale", string.IsNullOrWhiteSpace(package.PackageLocale) ? (winget.PackageLocale ?? "en-US") : package.PackageLocale!);
         writer.WriteScalar("Publisher", package.Publisher);
         writer.WriteOptionalScalar("PublisherUrl", package.PublisherUrl);
+        writer.WriteOptionalScalar("PublisherSupportUrl", package.PublisherSupportUrl);
+        writer.WriteOptionalScalar("PrivacyUrl", package.PrivacyUrl);
         writer.WriteScalar("PackageName", package.PackageName);
         writer.WriteOptionalScalar("PackageUrl", package.PackageUrl);
         writer.WriteScalar("License", package.License);
         writer.WriteOptionalScalar("LicenseUrl", package.LicenseUrl);
         writer.WriteScalar("ShortDescription", package.ShortDescription);
+        writer.WriteOptionalScalar("Description", package.Description);
         writer.WriteOptionalScalar("Moniker", package.Moniker);
         writer.WriteSequence("Tags", package.Tags);
+        writer.WriteOptionalScalar("ReleaseNotesUrl", package.ReleaseNotesUrl?.Replace("{PackageVersion}", Uri.EscapeDataString(packageVersion)));
         writer.WriteScalar("ManifestType", "defaultLocale");
         writer.WriteScalar("ManifestVersion", manifestVersion);
         return AddSchemaHeader(writer.ToString(), "defaultLocale", manifestVersion);
@@ -137,6 +144,8 @@ internal sealed class WingetManifestInstallerEntry
     public string? NestedInstallerType { get; set; }
 
     public string? RelativeFilePath { get; set; }
+
+    public string? PortableCommandAlias { get; set; }
 
     public string InstallerUrl { get; set; } = string.Empty;
 
