@@ -96,6 +96,8 @@ internal static partial class WebCliHelpers
         Console.WriteLine("  powerforge-web engine-lock [--config <site.json>] [--path <file>] [--mode show|verify|update]");
         Console.WriteLine("                     [--repository <owner/repo>] [--ref <sha|tag|branch>] [--channel <name>] [--use-env]");
         Console.WriteLine("                     [--require-immutable-ref|--require-sha]");
+        Console.WriteLine("  powerforge-web website-build [--website-root <dir>] [--pipeline-config <pipeline.json>] [--site-root <_site>]");
+        Console.WriteLine("                     [--serve] [--port 8080] [--watch] [--dev|--no-dev] [--fast|--no-fast] [--ci] [--only <tasks>] [--skip <tasks>]");
         Console.WriteLine("  powerforge-web website-runner --website-root <dir> --pipeline-config <file> [--engine-mode source|binary]");
         Console.WriteLine("                     [--pipeline-mode <name>] [--powerforge-lock-path <file>] [--powerforge-web-tag <tag>] [--powerforge-tool-lock-path <file>]");
         Console.WriteLine("                     [--powerforge-repository <owner/repo>] [--powerforge-ref <sha>] [--powerforge-repository-override <owner/repo>] [--powerforge-ref-override <sha>]");

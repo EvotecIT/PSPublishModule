@@ -102,6 +102,7 @@ internal static partial class WebPipelineRunner
             stepResult.Success = true;
             stepResult.Cached = false;
             stepResult.DurationMs = 0;
+            stepResult.Skipped = true;
             stepResult.Message = $"skipped ({skipReason})";
             state.Commit(stepIndex, stepResult);
             if (state.ProfileEnabled)
@@ -122,6 +123,7 @@ internal static partial class WebPipelineRunner
             stepResult.Success = true;
             stepResult.Cached = false;
             stepResult.DurationMs = 0;
+            stepResult.Skipped = true;
             stepResult.Message = $"skipped ({splitSkipReason})";
             state.Commit(stepIndex, stepResult);
             if (state.ProfileEnabled)
@@ -163,7 +165,7 @@ internal static partial class WebPipelineRunner
                                           prior.Task.Equals("build", StringComparison.OrdinalIgnoreCase)) &&
                                          stepResultsByIndex.TryGetValue(prior.Index, out var priorResult) &&
                                          priorResult.Success && !priorResult.Cached &&
-                                         priorResult.Message?.StartsWith("skipped (", StringComparison.OrdinalIgnoreCase) != true))
+                                         !priorResult.Skipped))
             {
                 // A release refresh or site build can change data consumed by later
                 // verify, audit, and publish preparation without explicit dependencies.

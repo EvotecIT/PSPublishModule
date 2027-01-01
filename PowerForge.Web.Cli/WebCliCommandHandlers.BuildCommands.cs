@@ -635,13 +635,8 @@ internal static partial class WebCliCommandHandlers
         var onlyTasks = ReadOptionList(subArgs, "--only");
         var skipTasks = ReadOptionList(subArgs, "--skip");
 
-        // Dev mode should be a fast feedback loop by default. Users can still opt-in to heavy tasks
-        // by using --only or explicitly omitting --dev.
-        if (devMode && onlyTasks.Count == 0 && skipTasks.Count == 0)
-        {
-            skipTasks.Add("optimize");
-            skipTasks.Add("audit");
-        }
+        if (devMode)
+            WebPipelineRunner.AddDevelopmentDefaults(onlyTasks, skipTasks);
 
         WebPipelineSplitOptions? split;
         try
@@ -697,6 +692,12 @@ internal static partial class WebCliCommandHandlers
             return result.Success ? 0 : 1;
         }
 
+        WritePipelineResult(result, logger);
+        return result.Success ? 0 : 1;
+    }
+
+    internal static void WritePipelineResult(WebPipelineResult result, WebConsoleLogger logger)
+    {
         foreach (var step in result.Steps)
         {
             if (step.Success)
@@ -710,7 +711,5 @@ internal static partial class WebCliCommandHandlers
             logger.Info($"Pipeline cache: {result.CachePath}");
         if (!string.IsNullOrWhiteSpace(result.ProfilePath))
             logger.Info($"Pipeline profile: {result.ProfilePath}");
-
-        return result.Success ? 0 : 1;
     }
 }

@@ -92,6 +92,9 @@ Notes:
 
 ### CLI flags
 
+To build, serve and watch a whole site locally, use `powerforge-web website-build`; see
+[Local builds](PowerForge.Web.WebsiteStarter.md#local-builds-websitebuildps1).
+
 `powerforge-web pipeline` supports a few command-line flags to speed up local iteration:
 
 - `--fast`: applies safe performance-focused overrides (for example, scopes optimize/audit when possible and disables expensive rendered checks).

@@ -337,7 +337,7 @@ internal static partial class WebPipelineRunner
         // Only steps this run executed; a step skipped by mode or task filters is left to finish.
         foreach (var step in state.Steps.Where(step => state.SplitPrepareSteps.Contains(step.Index) &&
                                                       state.StepResultsByIndex.TryGetValue(step.Index, out var result) &&
-                                                      result.Success && result.Message?.StartsWith("skipped (", StringComparison.Ordinal) != true))
+                                                      result.Success && !result.Skipped))
             writer.WriteStringValue(DescribeSplitPrepareStep(step));
         writer.WriteEndArray();
         // What these steps changed after the archive was written; finish rejects archives that write the same files.
