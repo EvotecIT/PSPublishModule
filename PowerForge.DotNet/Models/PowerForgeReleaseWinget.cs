@@ -176,6 +176,10 @@ internal sealed class PowerForgeReleaseWingetPackage
 
     public string? PublisherUrl { get; set; }
 
+    public string? PublisherSupportUrl { get; set; }
+
+    public string? PrivacyUrl { get; set; }
+
     public string PackageName { get; set; } = string.Empty;
 
     public string? PackageUrl { get; set; }
@@ -186,9 +190,15 @@ internal sealed class PowerForgeReleaseWingetPackage
 
     public string ShortDescription { get; set; } = string.Empty;
 
+    public string? Description { get; set; }
+
     public string? Moniker { get; set; }
 
     public string[] Tags { get; set; } = Array.Empty<string>();
+
+    public string? ReleaseNotesUrl { get; set; }
+
+    public string[] Commands { get; set; } = Array.Empty<string>();
 
     public string[] Platform { get; set; } = new[] { "Windows.Desktop" };
 
@@ -209,6 +219,8 @@ internal sealed class PowerForgeReleaseWingetInstaller
 
     public string? Framework { get; set; }
 
+    public DotNetPublishStyle? Style { get; set; }
+
     public string? Architecture { get; set; }
 
     public string InstallerType { get; set; } = "zip";
@@ -216,6 +228,8 @@ internal sealed class PowerForgeReleaseWingetInstaller
     public string? NestedInstallerType { get; set; } = "portable";
 
     public string? RelativeFilePath { get; set; }
+
+    public string? PortableCommandAlias { get; set; }
 
     public string? UrlTemplate { get; set; }
 }

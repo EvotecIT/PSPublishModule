@@ -168,6 +168,7 @@ internal static partial class PowerForgeWingetReleaseOutputs
             InstallerType = string.IsNullOrWhiteSpace(installer.InstallerType) ? "zip" : installer.InstallerType,
             NestedInstallerType = installer.NestedInstallerType,
             RelativeFilePath = installer.RelativeFilePath,
+            PortableCommandAlias = installer.PortableCommandAlias,
             InstallerUrl = resolvedUrl,
             InstallerSha256 = PowerForgeReleaseService.ComputeSha256(installerPath)
         };
@@ -182,19 +183,20 @@ internal static partial class PowerForgeWingetReleaseOutputs
             candidate.Category == installer.Category &&
             (string.IsNullOrWhiteSpace(installer.Target) || string.Equals(candidate.Target, installer.Target, StringComparison.OrdinalIgnoreCase)) &&
             (string.IsNullOrWhiteSpace(installer.Runtime) || string.Equals(candidate.Runtime, installer.Runtime, StringComparison.OrdinalIgnoreCase)) &&
-            (string.IsNullOrWhiteSpace(installer.Framework) || string.Equals(candidate.Framework, installer.Framework, StringComparison.OrdinalIgnoreCase)))
+            (string.IsNullOrWhiteSpace(installer.Framework) || string.Equals(candidate.Framework, installer.Framework, StringComparison.OrdinalIgnoreCase)) &&
+            (installer.Style is not { } style || string.Equals(candidate.Style, style.ToString(), StringComparison.OrdinalIgnoreCase)))
             .ToArray();
 
         if (matches.Length == 0)
         {
             throw new InvalidOperationException(
-                $"Winget package '{package.PackageIdentifier}' could not match an asset for Category={installer.Category}, Target={installer.Target ?? "*"}, Runtime={installer.Runtime ?? "*"}, Framework={installer.Framework ?? "*"}.");
+                $"Winget package '{package.PackageIdentifier}' could not match an asset for Category={installer.Category}, Target={installer.Target ?? "*"}, Runtime={installer.Runtime ?? "*"}, Framework={installer.Framework ?? "*"}, Style={installer.Style?.ToString() ?? "*"}.");
         }
 
         if (matches.Length > 1)
         {
             throw new InvalidOperationException(
-                $"Winget package '{package.PackageIdentifier}' matched multiple assets for Category={installer.Category}, Target={installer.Target ?? "*"}, Runtime={installer.Runtime ?? "*"}, Framework={installer.Framework ?? "*"}. Specify a unique installer asset selector.");
+                $"Winget package '{package.PackageIdentifier}' matched multiple assets for Category={installer.Category}, Target={installer.Target ?? "*"}, Runtime={installer.Runtime ?? "*"}, Framework={installer.Framework ?? "*"}, Style={installer.Style?.ToString() ?? "*"}. Specify a unique installer asset selector.");
         }
 
         return matches[0];
