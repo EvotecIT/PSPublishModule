@@ -270,6 +270,12 @@ internal static partial class WebPipelineRunner
             using var doc = LoadPipelineDocumentWithExtends(pipelinePath, out var sourcePaths);
             pipelineInputs.AddRange(sourcePaths);
             var root = doc.RootElement;
+            // Every run writes these files, so they must not start the next one.
+            foreach (var key in new[] { "profilePath", "profile-path", "cachePath", "cache-path" })
+            {
+                if (GetString(root, key) is { } value && !string.IsNullOrWhiteSpace(value))
+                    AddRoot(ResolvePath(baseDir, value));
+            }
             if (root.TryGetProperty("steps", out var steps) && steps.ValueKind == JsonValueKind.Array)
             {
                 foreach (var step in steps.EnumerateArray())
