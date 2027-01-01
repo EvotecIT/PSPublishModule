@@ -8,6 +8,70 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
 {
     private static readonly ManagedModuleRepository Gallery = new("PSGallery", ManagedModuleCatalogDefaults.PowerShellGalleryV2);
 
+    [Fact]
+    public async Task Publish_reports_the_servers_answer_when_it_refuses_the_package_before_reading_it()
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "Company.Tools.1.0.0.nupkg");
+        File.WriteAllBytes(path, new byte[16 * 1024 * 1024]);
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var refusal = RefuseAfterHeadersAsync(listener);
+            var repository = new ManagedModuleRepository("Local", $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/api/v2/package");
+            var client = new ManagedModuleRepositoryClient(new NullLogger());
+
+            var failure = await Assert.ThrowsAsync<ManagedModuleRepositoryException>(() => client.PublishPackageAsync(repository, path));
+
+            Assert.Equal(413, failure.StatusCode);
+            await refusal;
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 0.5)]
+    [InlineData(100, 10)]
+    [InlineData(-0.001, 10)]
+    public void Uploads_wait_for_the_servers_answer_for_a_part_of_the_request_timeout(double requestTimeout, double expectedWait)
+    {
+        var options = new ManagedModuleRepositoryClientOptions { RequestTimeout = TimeSpan.FromSeconds(requestTimeout) };
+
+        using var handler = Assert.IsType<SocketsHttpHandler>(ManagedModuleRepositoryClient.CreateDefaultHttpMessageHandler(options));
+
+        Assert.Equal(TimeSpan.FromSeconds(expectedWait), handler.Expect100ContinueTimeout);
+    }
+
+    [Fact]
+    public async Task Publish_sends_the_package_without_asking_when_the_server_rejects_the_question()
+    {
+        using var temp = new TemporaryDirectory();
+        var (path, bytes) = CreatePackage(temp);
+        using var handler = new GalleryHandler(bytes, Respond(HttpStatusCode.ExpectationFailed), Respond(HttpStatusCode.Created));
+        using var http = new HttpClient(handler);
+        var client = CreateClient(http, new NullLogger());
+
+        var result = await client.PublishPackageAsync(Gallery, path);
+
+        Assert.True(result.Published);
+        Assert.Equal(new bool?[] { true, false }, handler.AskedFirst);
+    }
+
+    private static async Task RefuseAfterHeadersAsync(TcpListener listener)
+    {
+        using var connection = await listener.AcceptTcpClientAsync();
+        connection.LingerState = new LingerOption(true, 0);
+        var stream = connection.GetStream();
+        using var reader = new StreamReader(stream, leaveOpen: true);
+        while (!string.IsNullOrEmpty(await reader.ReadLineAsync())) { }
+        await stream.WriteAsync("HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray());
+        await Task.Delay(200);
+    }
+
     [Theory]
     [InlineData(false, null)]
     [InlineData(true, null)]
@@ -157,6 +221,7 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
     private sealed class GalleryHandler(byte[] expectedPackage, params Func<HttpResponseMessage>[] responses) : HttpMessageHandler
     {
         public List<HttpMethod> Methods { get; } = new();
+        public List<bool?> AskedFirst { get; } = new();
         public string UploadEndpoint { get; init; } = "https://www.powershellgallery.com/api/v2/package";
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -166,6 +231,7 @@ public sealed class ManagedModuleGalleryUploadRecoveryTests
             Assert.InRange(index, 0, responses.Length - 1);
             if (request.Method == HttpMethod.Put)
             {
+                AskedFirst.Add(request.Headers.ExpectContinue);
                 Assert.Equal(UploadEndpoint, request.RequestUri!.AbsoluteUri);
                 var part = Assert.Single(Assert.IsType<MultipartFormDataContent>(request.Content));
                 Assert.Equal(expectedPackage, await part.ReadAsByteArrayAsync(cancellationToken));
