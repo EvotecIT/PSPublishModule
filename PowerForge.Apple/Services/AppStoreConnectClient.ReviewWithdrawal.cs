@@ -4,6 +4,11 @@ namespace PowerForge;
 
 public sealed partial class AppStoreConnectClient
 {
+    internal Task<AppStoreConnectVersionInfo> RenameRejectedVersionAsync(string id, string versionString)
+        => PatchSingleAsync($"appStoreVersions/{Uri.EscapeDataString(id)}",
+            new { data = new { type = "appStoreVersions", id, attributes = new { versionString } } },
+            ParseVersion, CancellationToken.None);
+
     // Resolve the item's explicit relationship through Apple's version resource. Opaque item
     // IDs are compatibility hints for submission, never authority for cancelling other items.
     internal async Task<(AppStoreConnectVersionInfo Version, string? AppId, string? BuildId)?> GetReviewWithdrawalVersionAsync(

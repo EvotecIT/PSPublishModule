@@ -191,6 +191,19 @@ public sealed partial class PowerForgeReleaseServiceTests
                 Assert.Equal("14", Assert.Single(result.AppleReceipt.Targets).Build);
                 Assert.Equal("build-id", Assert.Single(result.AppleReceipt.Targets).BuildId);
                 Assert.True(result.AppleAppPlan!.SubmitTestFlightBetaReview);
+                var continuation = new PowerForgeReleaseRequest
+                {
+                    ConfigPath = request.ConfigPath,
+                    AppleAction = PowerForgeAppleReleaseAction.Ship,
+                    AppleSourceCommit = AppleShipPlanSourceCommit,
+                    AppleExpectedPlanSha256 = result.AppleReceipt.PlanSha256,
+                    AppleActionConfirmed = true, AppleContinue = true
+                };
+                AppleReleaseCoordinator.RestoreShipRun(spec.AppleApps, continuation, request.ConfigPath);
+                Assert.True(continuation.AppleAdoptExistingBuild);
+                Assert.True(continuation.AppleShipSubmitBetaReview);
+                Assert.Equal(["CasaRay iOS"], continuation.AppleShipTestFlightTargets);
+                Assert.Equal("1.6.0", continuation.AppleMarketingVersion);
             }
             else
             {
@@ -461,8 +474,10 @@ public sealed partial class PowerForgeReleaseServiceTests
         }
     }
 
-    [Fact]
-    public void Execute_AppleShipRelease_ResumesItsAttestedUploadWithOriginalIntentHash()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Execute_AppleShipRelease_ResumesItsAttestedUploadWithOriginalIntentHash(bool fromHistory)
     {
         var root = CreateSandbox();
         try
@@ -571,7 +586,18 @@ public sealed partial class PowerForgeReleaseServiceTests
             var resumedPlan = resumedService.Execute(spec, planRequest);
 
             Assert.Equal(planned.AppleReceipt.PlanSha256, resumedPlan.AppleReceipt!.PlanSha256);
-            var resumed = resumedService.Execute(spec, new PowerForgeReleaseRequest
+            var interruptedRun = Assert.Single(AppleReleaseCoordinator.ReadShipRuns(interrupted.AppleAppPlan!));
+            Assert.False(interruptedRun.Completed);
+            Assert.Equal(planned.AppleReceipt.PlanSha256, interruptedRun.PlanSha256);
+            Assert.Equal(["CasaRay iOS"], interruptedRun.AppStore);
+            if (fromHistory)
+                File.Delete(interrupted.AppleAppPlan!.PlanReceiptPath);
+            var resumed = resumedService.Execute(spec, fromHistory ? new PowerForgeReleaseRequest
+            {
+                ConfigPath = planRequest.ConfigPath, AppleAction = PowerForgeAppleReleaseAction.Ship,
+                AppleContinue = true, AppleSourceCommit = sourceCommit, AppleActionConfirmed = true,
+                AppleExpectedPlanSha256 = planned.AppleReceipt.PlanSha256
+            } : new PowerForgeReleaseRequest
             {
                 ConfigPath = planRequest.ConfigPath,
                 AppleAction = PowerForgeAppleReleaseAction.Ship,
@@ -584,6 +610,7 @@ public sealed partial class PowerForgeReleaseServiceTests
             });
 
             Assert.True(resumed.Success, resumed.ErrorMessage);
+            Assert.True(Assert.Single(AppleReleaseCoordinator.ReadShipRuns(resumed.AppleAppPlan!)).Completed);
             Assert.Equal(0, archiveCalls);
             Assert.Equal(0, uploadCalls);
             Assert.Equal(1, prepareCalls);

@@ -171,12 +171,15 @@ internal sealed partial class AppleReleaseCoordinator
         var targets = plan.Apps
             .Select(app => CreateApplePlanTarget(plan, app, versioning, screenshotSpecs, metadataSpecs))
             .ToArray();
+        if (plan.Action == PowerForgeAppleReleaseAction.Ship)
+            plan.ShipRun = CreateShipRun(plan, targets);
         var selectedScreenshotSpecs = ResolveSelectedAppleScreenshotSpecs(plan, screenshotSpecs);
         var mutationInputs = CreateAppleMutationInputEvidence(plan, selectedScreenshotSpecs);
         var receipt = new PowerForgeAppleReleaseReceipt
         {
             Action = plan.Action,
             SourceCommit = plan.SourceCommit,
+            ShipRun = plan.ShipRun,
             PlanOnly = true,
             CheckedAt = DateTimeOffset.UtcNow,
             Success = true,
@@ -196,7 +199,8 @@ internal sealed partial class AppleReleaseCoordinator
         };
         receipt.PlanSha256 = AppleReleaseSpecInputs.ComputeApplePlanSha256(receipt);
 
-        if (plan.Automation.WriteReceipt)
+        if (plan.Automation.WriteReceipt && (string.IsNullOrEmpty(plan.ApprovedPlanSha256) ||
+            string.Equals(receipt.PlanSha256, plan.ApprovedPlanSha256, StringComparison.OrdinalIgnoreCase)))
             _appleReceiptStore.WritePlan(plan.ProjectRoot, plan.PlanReceiptPath, receipt);
         return receipt;
     }

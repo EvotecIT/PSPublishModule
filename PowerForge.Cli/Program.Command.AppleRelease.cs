@@ -7,12 +7,12 @@ internal static partial class Program
         "Usage: powerforge apple-release <Status|Doctor|Version|Archive|Rehearse|Upload|UploadExisting|Prepare|Screenshots|TestFlight|Advance|Ship|SubmitTestFlightReview|SubmitAppReview|Release|Cleanup> " +
         "[--config <release.json>] [--plan] [--validate] [--confirm-apple-action] " +
         "[--apple-version <marketing-version-or-X-pattern>] [--apple-source-commit <sha>] [--apple-expected-plan-sha256 <sha256>] " +
-        "[--apple-adopt-existing-build] " +
+        "[--apple-adopt-existing-build] [--apple-continue] [--apple-replace-review <version:build:submissionId>] [--confirm-apple-replacement] " +
         "[--apple-testflight-target <Name[,Name...]>] [--apple-app-store-target <Name[,Name...]>] [--apple-sync-screenshots] [--apple-submit-beta-review] " +
         "[--apple-resume|--no-apple-resume] [--apple-wait|--no-apple-wait] " +
         "[--apple-timeout-seconds <seconds>] [--apple-poll-seconds <seconds>] " +
         "[--target <Name[,Name...]>] [--summary|--brief] [--output json]. " +
-        "Local evidence: powerforge apple-release evidence --config <release.json> --source-commit <sha> --output json";
+        "Local evidence: powerforge apple-release evidence --config <release.json> --source-commit <sha> --output json. Run history: powerforge apple-release runs --config <release.json> --apple-source-commit <sha> --output json";
 
     private static int CommandAppleRelease(string[] filteredArgs, CliOptions cli, ILogger logger)
     {
@@ -50,6 +50,27 @@ internal static partial class Program
 
         try
         {
+            if (action.Equals("runs", StringComparison.OrdinalIgnoreCase))
+            {
+                var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                for (var index = 1; index < argv.Length; index += 2)
+                {
+                    if (index + 1 == argv.Length || argv[index] is not ("--config" or "--apple-source-commit" or "--output") ||
+                        values.ContainsKey(argv[index]))
+                        throw new ArgumentException("Expected one config, source commit and JSON output.");
+                    values.Add(argv[index], argv[index + 1]);
+                }
+                if (!outputJson || !values.TryGetValue("--config", out var path) ||
+                    !values.TryGetValue("--apple-source-commit", out var source))
+                    throw new ArgumentException("Use apple-release runs --config <path> --apple-source-commit <sha> --output json.");
+                var runs = AppleReleaseCoordinator.ReadShipRuns(path, source);
+                WriteJson(new CliJsonEnvelope
+                {
+                    SchemaVersion = OutputSchemaVersion, Command = "apple-release", Success = true,
+                    Result = CliJson.SerializeToElement(runs, CliJson.Context.AppleShipRunStatusArray)
+                });
+                return 0;
+            }
             ValidateAppleReleaseArguments(argv.Skip(1).ToArray());
             if (!outputJson && argv.Contains("--brief", StringComparer.OrdinalIgnoreCase))
                 throw new ArgumentException("--brief requires --output json.");
@@ -76,6 +97,8 @@ internal static partial class Program
     {
         var flags = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
+            "--apple-continue",
+            "--confirm-apple-replacement",
             "--plan",
             "--dry-run",
             "--validate",
@@ -97,6 +120,7 @@ internal static partial class Program
             "--target",
             "--apple-timeout-seconds",
             "--apple-poll-seconds",
+            "--apple-replace-review",
             "--apple-version",
             "--apple-source-commit",
             "--apple-expected-plan-sha256",

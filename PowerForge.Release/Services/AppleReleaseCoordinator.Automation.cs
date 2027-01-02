@@ -729,6 +729,7 @@ internal sealed partial class AppleReleaseCoordinator
             PlanSha256 = plan.ApprovedPlanSha256,
             AdoptExistingBuild = plan.AdoptExistingBuild,
             ShipPhase = plan.ShipPhase,
+            ShipRun = plan.ShipRun,
             PlanOnly = false,
             OperationPhase = "Completed",
             CheckedAt = DateTimeOffset.UtcNow,

@@ -373,7 +373,10 @@ function Register-AppleAutomationEvidence {
         # before calling the unchanged, exact-source Ship mutation boundary.
         Invoke-GitText -Root $consumer -Arguments @('merge-base', '--is-ancestor', [string]$plan.sourceCommit, $SourceCommit) | Out-Null
     }
-    if (-not [string]::IsNullOrWhiteSpace($expectedPlanSha256)) {
+    # Continue can recover a different reviewed run from validated receipt history.
+    # The engine rechecks the supplied hash against the rebuilt Ship plan under lock.
+    $continueShip = $ArgumentList[0] -eq 'apple-release' -and $ArgumentList[1] -eq 'Ship' -and $ArgumentList -contains '--apple-continue'
+    if (-not $continueShip -and -not [string]::IsNullOrWhiteSpace($expectedPlanSha256)) {
         $requestedAction = if ($ArgumentList.Count -gt 1) { [string]$ArgumentList[1] } else { '' }
         if (-not ([string]$plan.action).Equals($requestedAction, [StringComparison]::OrdinalIgnoreCase) -or
             -not ([string]$plan.planSha256).Equals($expectedPlanSha256, [StringComparison]::OrdinalIgnoreCase)) {

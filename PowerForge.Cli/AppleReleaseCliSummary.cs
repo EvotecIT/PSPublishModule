@@ -20,6 +20,8 @@ internal sealed class AppleReleaseCliPlanSummary
 
     public PowerForgeAppleShipPhase? ShipPhase { get; set; }
 
+    public AppleReviewReplacement? Replacement { get; set; }
+
     public bool ReuseRemoteScreenshots { get; set; }
 
     public bool WaitForProcessing { get; set; }

@@ -36,12 +36,13 @@ public sealed partial class AppStoreConnectReviewSubmissionService
         var buildNumber = request.BuildNumber.Trim();
         var messages = new List<string>();
 
-        var version = (await _client.GetVersionsAsync(
+        var versions = await _client.GetVersionsAsync(
             appId,
             versionString,
             request.Platform,
             limit: 10,
-            cancellationToken).ConfigureAwait(false)).FirstOrDefault()
+            cancellationToken).ConfigureAwait(false);
+        var version = request.Replacement?.RequireVersion(versions) ?? versions.FirstOrDefault()
             ?? throw new InvalidOperationException($"App Store version '{versionString}' was not found for app '{appId}' and platform '{request.Platform}'.");
         messages.Add($"Found App Store version '{versionString}' for platform '{request.Platform}'.");
 
@@ -58,7 +59,9 @@ public sealed partial class AppStoreConnectReviewSubmissionService
             {
                 var items = await _client.GetReviewSubmissionItemsAsync(submission.Id, cancellationToken: cancellationToken)
                     .ConfigureAwait(false);
-                var item = items.FirstOrDefault(candidate => MatchesAppStoreVersion(candidate, version.Id));
+                var item = request.Replacement is { } active
+                    ? await FindActiveReplacementItemAsync(active, submission, items, cancellationToken).ConfigureAwait(false)
+                    : items.FirstOrDefault(candidate => MatchesAppStoreVersion(candidate, version.Id));
                 if (item is not null)
                 {
                     var selectedBuildId = await _client.GetVersionBuildIdAsync(version.Id, cancellationToken).ConfigureAwait(false);
@@ -85,15 +88,46 @@ public sealed partial class AppStoreConnectReviewSubmissionService
                     string.Join("; ", readiness.Checks.Where(static check => !check.Passed).Select(static check => check.Message)));
         }
 
-        var (reviewSubmission, reviewSubmissionItem) = await ResolveReviewSubmissionAsync(
-            appId,
-            request.Platform,
-            version.Id,
-            versionString,
-            messages,
-            cancellationToken).ConfigureAwait(false);
+        var resumed = request.ResumedDraft;
+        if (resumed != null)
+        {
+            var states = ReviewStates(version.AppStoreState, version.AppVersionState);
+            if (request.Replacement == null || states.Length == 0 || states.Any(s => s != "READY_FOR_REVIEW"))
+                throw new InvalidOperationException("Replacement draft state changed before submission.");
+        }
+        var (reviewSubmission, reviewSubmissionItem) = resumed == null
+            ? await ResolveReviewSubmissionAsync(appId, request.Platform, version.Id, versionString, messages, cancellationToken)
+                .ConfigureAwait(false)
+            : (resumed.Submission, resumed.Item);
 
-        reviewSubmission = await _client.SubmitReviewSubmissionAsync(reviewSubmission.Id, cancellationToken).ConfigureAwait(false);
+        if (request.Replacement is { } replacement)
+        {
+            if (resumed != null)
+            {
+                var current = await _client.GetReviewSubmissionAsync(reviewSubmission.Id, cancellationToken).ConfigureAwait(false);
+                if (current == null || current.Id != reviewSubmission.Id)
+                    throw new InvalidOperationException("Replacement draft changed before submission.");
+                reviewSubmission = current;
+            }
+            var items = await _client.GetReviewSubmissionItemsAsync(reviewSubmission.Id, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            var verified = await VerifyReadyReplacementItemAsync(replacement, reviewSubmission, items, cancellationToken)
+                .ConfigureAwait(false);
+            if (verified.Id != reviewSubmissionItem.Id)
+                throw new InvalidOperationException("Replacement review item changed before submission.");
+            (request.BeforeReplacementSubmission ?? throw new InvalidOperationException("Missing replacement journal."))();
+        }
+        var submittedId = reviewSubmission.Id;
+        reviewSubmission = await _client.SubmitReviewSubmissionAsync(submittedId, cancellationToken).ConfigureAwait(false);
+        if (request.Replacement != null)
+        {
+            var observed = await _client.GetReviewSubmissionAsync(submittedId, cancellationToken).ConfigureAwait(false);
+            if (reviewSubmission.Id != submittedId || observed == null || observed.Id != submittedId ||
+                observed.Platform != version.Platform || !IsActiveSubmission(observed) ||
+                await _client.GetVersionBuildIdAsync(version.Id, cancellationToken).ConfigureAwait(false) != build?.Id)
+                throw new InvalidOperationException("Replacement submission was attempted but could not be verified. Reconcile before continuing.");
+            reviewSubmission = observed;
+        }
         messages.Add($"Submitted App Store version '{versionString}' to App Review.");
 
         return BuildResult(reviewSubmission, reviewSubmissionItem);
@@ -189,13 +223,14 @@ public sealed partial class AppStoreConnectReviewSubmissionService
         AppStoreConnectReviewSubmissionRequest request,
         CancellationToken cancellationToken)
     {
-        var expectedBuild = (await _client.GetBuildsAsync(
+        var builds = await _client.GetBuildsAsync(
             appId,
             buildNumber,
             limit: 20,
             marketingVersion: versionString,
             platform: request.Platform,
-            cancellationToken: cancellationToken).ConfigureAwait(false)).FirstOrDefault()
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        var expectedBuild = request.Replacement?.RequireBuild(builds) ?? builds.FirstOrDefault()
             ?? throw new InvalidOperationException($"Build '{buildNumber}' was not found for app '{appId}', version '{versionString}', and platform '{request.Platform}'.");
 
         if (request.RequireValidBuild)

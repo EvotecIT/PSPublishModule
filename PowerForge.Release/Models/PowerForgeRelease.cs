@@ -302,6 +302,9 @@ internal sealed class PowerForgeReleaseRequest : IPowerForgeWingetSubmissionRequ
 
     /// <summary>Submit explicitly selected external TestFlight targets to Beta App Review as part of Ship.</summary>
     public bool AppleShipSubmitBetaReview { get; set; }
+    public bool AppleContinue { get; set; }
+    public string? AppleReplaceReview { get; set; }
+    public bool AppleConfirmReplacement { get; set; }
 
     /// <summary>Checkpoint-only archive hashes keyed by stable Apple target name.</summary>
     internal Dictionary<string, string> AppleExpectedArchiveSha256ByTarget { get; set; } = new(StringComparer.OrdinalIgnoreCase);

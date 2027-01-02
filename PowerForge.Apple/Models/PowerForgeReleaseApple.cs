@@ -141,6 +141,9 @@ internal sealed class PowerForgeAppleLocalDeploymentProfile
 
 internal sealed class PowerForgeAppleReleasePlan
 {
+    public AppleShipRun? ShipRun { get; set; }
+    internal string? ReplaceReview { get; set; }
+
     internal IPowerForgeReleaseProgressReporterV2? Progress { get; set; }
 
     public string ProjectRoot { get; set; } = string.Empty;

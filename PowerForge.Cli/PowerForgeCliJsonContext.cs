@@ -121,6 +121,7 @@ namespace PowerForge.Cli;
 [JsonSerializable(typeof(CatalogUpdateReceipt))]
 [JsonSerializable(typeof(PowerForgeAppleReleaseReceipt))]
 [JsonSerializable(typeof(AppleReleaseLocalEvidence))]
+[JsonSerializable(typeof(AppleShipRunStatus[]))]
 [JsonSerializable(typeof(AppStoreConnectScreenshotSyncSpec))]
 [JsonSerializable(typeof(AppStoreConnectScreenshotApprovalManifest))]
 [JsonSerializable(typeof(AppleStoreArtLineage[]))]

@@ -157,6 +157,8 @@ internal sealed class PowerForgeAppleDirectDistributionOptions
 /// </summary>
 internal sealed class PowerForgeAppleReleaseReceipt
 {
+    public AppleShipRun? ShipRun { get; set; }
+
     public int SchemaVersion { get; set; } = 6;
 
     /// <summary>Unique immutable attempt identity.</summary>

@@ -721,7 +721,7 @@ try {
     $scriptRelative = [IO.Path]::GetRelativePath($toolRoot, $PSCommandPath).Replace('\', '/')
     Invoke-GitText -Root $toolRoot -Arguments @('ls-files', '--error-unmatch', '--', $scriptRelative) | Out-Null
     Invoke-GitText -Root $toolRoot -Arguments @('diff', '--quiet', 'HEAD', '--', $scriptRelative) | Out-Null
-    $supportNames = @('Invoke-PinnedPowerForge.Evidence.ps1', 'Invoke-PinnedPowerForge.Recovery.ps1')
+    $supportNames = @('Invoke-PinnedPowerForge.Evidence.ps1', 'Invoke-PinnedPowerForge.Recovery.ps1', 'Invoke-PinnedPowerForge.Cache.ps1')
     if ($CapturePolicyPath) {
         $supportNames += @('Get-AppleCaptureQualification.ps1', 'Invoke-PinnedPowerForge.Capture.ps1')
     }
@@ -753,19 +753,29 @@ try {
     $cliOutput = Join-Path $temporaryRoot 'cli'
     New-Item -ItemType Directory -Path $nugetPackages, $artifactsRoot, $cliOutput -Force | Out-Null
     $brief = $ArgumentList[0] -eq 'apple-release' -and $ArgumentList -contains '--brief'
-    $verbosity = if ($brief) { 'quiet' } else { 'minimal' }
-    $restoreExitCode = Invoke-RedactedProcess `
-        -FilePath $dotnet `
-        -WorkingDirectory $buildToolRoot -DiagnosticsOnly:$brief `
-        -Arguments @('restore', $cliProject, '--packages', $nugetPackages, '--artifacts-path', $artifactsRoot, '--verbosity', $verbosity) `
-        -NuGetPackagesPath $nugetPackages
-    if ($restoreExitCode -ne 0) { exit $restoreExitCode }
-    $buildExitCode = Invoke-RedactedProcess `
-        -FilePath $dotnet `
-        -WorkingDirectory $buildToolRoot -DiagnosticsOnly:$brief `
-        -Arguments @('build', $cliProject, '--configuration', 'Release', '--framework', 'net10.0', '--no-restore', '--artifacts-path', $artifactsRoot, '--output', $cliOutput, "--property:RestorePackagesPath=$nugetPackages", '--verbosity', $verbosity) `
-        -NuGetPackagesPath $nugetPackages
-    if ($buildExitCode -ne 0) { exit $buildExitCode }
+    $cacheMode = $env:POWERFORGE_PINNED_CLI_CACHE
+    $cache = Get-PinnedCliCache -Mode $cacheMode
+    if ($cache -and $cacheMode -ne 'prime') {
+        Restore-PinnedCliArchive @cache -Digest $cacheMode
+    } else {
+        $verbosity = if ($brief) { 'quiet' } else { 'minimal' }
+        $restoreExitCode = Invoke-RedactedProcess `
+            -FilePath $dotnet `
+            -WorkingDirectory $buildToolRoot -DiagnosticsOnly:$brief `
+            -Arguments @('restore', $cliProject, '--packages', $nugetPackages, '--artifacts-path', $artifactsRoot, '--verbosity', $verbosity) `
+            -NuGetPackagesPath $nugetPackages
+        if ($restoreExitCode -ne 0) { exit $restoreExitCode }
+        $buildExitCode = Invoke-RedactedProcess `
+            -FilePath $dotnet `
+            -WorkingDirectory $buildToolRoot -DiagnosticsOnly:$brief `
+            -Arguments @('build', $cliProject, '--configuration', 'Release', '--framework', 'net10.0', '--no-restore', '--artifacts-path', $artifactsRoot, '--output', $cliOutput, "--property:RestorePackagesPath=$nugetPackages", '--verbosity', $verbosity) `
+            -NuGetPackagesPath $nugetPackages
+        if ($buildExitCode -ne 0) { exit $buildExitCode }
+        if ($cache) {
+            $digest = Save-PinnedCliArchive @cache
+            [Console]::Error.WriteLine("Pinned CLI built. For reuse set POWERFORGE_PINNED_CLI_CACHE=$digest")
+        }
+    }
     $cliAssembly = Join-Path $cliOutput 'PowerForge.Cli.dll'
     if (-not (Test-Path -LiteralPath $cliAssembly -PathType Leaf)) { throw "PowerForge CLI build output is missing: $cliAssembly" }
 

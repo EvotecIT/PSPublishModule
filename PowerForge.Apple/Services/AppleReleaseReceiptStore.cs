@@ -484,6 +484,15 @@ internal sealed class AppleReleaseReceiptStore
     private static string Serialize(PowerForgeAppleReleaseReceipt receipt)
         => JsonSerializer.Serialize(receipt, CreateOptions(writeIndented: true));
 
+    internal static PowerForgeAppleReleaseReceipt ReadShipPlan(string root, string path)
+    {
+        EnsureSafeOutputPath(root, path, "Apple Ship plan");
+        if (!File.Exists(path) || new FileInfo(path).Length > MaximumReceiptBytes)
+            throw new InvalidOperationException("The saved Ship plan is missing or oversized.");
+        return JsonSerializer.Deserialize<PowerForgeAppleReleaseReceipt>(File.ReadAllText(path), CreateOptions(false))
+            ?? throw new InvalidOperationException("Empty Apple Ship plan.");
+    }
+
     private static JsonSerializerOptions CreateOptions(bool writeIndented)
         => new()
         {
