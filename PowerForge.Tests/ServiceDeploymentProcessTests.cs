@@ -256,11 +256,12 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
     }
 
     [WindowsTheory]
-    [InlineData("start")]
-    [InlineData("exit")]
-    public async Task AFailedUpdatePutsTheEarlierVersionBack(string failure)
+    [InlineData("start", "Retired.dll")]
+    [InlineData("exit", "Retired.dll")]
+    [InlineData("start", "*.*")]
+    public async Task AFailedUpdatePutsTheEarlierVersionBack(string failure, string legacyFiles)
     {
-        CreatePackage(protectedFolder: true);
+        CreatePackage(protectedFolder: true, legacyFiles: legacyFiles);
         InstallEarlierVersion(startName: @"CONTOSO\svc$");
         var before = ReadInstalled();
 
@@ -498,7 +499,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
 
     private string EarlierCommandLine => $"\"{Path.Combine(_installed, "Svc.exe")}\" --config settings.json --label \"kept value\"";
 
-    private void CreatePackage(bool protectedFolder = false, bool delayedAutoStart = false, (string Source, string Destination)[]? configurations = null)
+    private void CreatePackage(bool protectedFolder = false, bool delayedAutoStart = false, string legacyFiles = "Retired.dll", (string Source, string Destination)[]? configurations = null)
     {
         configurations ??= new[] { ("settings.example.json", "settings.json"), ("logging.example.json", "logging.json") };
         Directory.CreateDirectory(_package);
@@ -521,7 +522,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
                 DelayedAutoStart = delayedAutoStart,
                 ConfigBootstrap = configurations.Select(file => new DotNetPublishConfigBootstrapRule { SourcePath = file.Source, DestinationPath = file.Destination }).ToArray(),
                 Recovery = new DotNetPublishServiceRecoveryOptions(),
-                FileCleanup = new DotNetPublishServiceFileCleanupOptions { LegacyFiles = new[] { "Retired.dll" } },
+                FileCleanup = new DotNetPublishServiceFileCleanupOptions { LegacyFiles = new[] { legacyFiles } },
                 Deployment = new DotNetPublishServiceDeploymentOptions
                 {
                     ProtectedFolder = protectedFolder

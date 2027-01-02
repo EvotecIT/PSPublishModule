@@ -384,8 +384,8 @@ if ($protection) {
 $installer = @{ ServiceName = $ServiceName; InstallPath = $InstallPath }
 if ($ConfigPath -and ($givenConfig -or -not $service)) { $installer.ConfigPath = $ConfigPath }
 if ($Account) {
-    if (-not $Password -and -not (Test-PasswordlessAccount $Account) -and (-not $service -or $service.StartName -ne $Account)) {
-        # Asked before anything stops.
+    if (-not $Password -and -not (Test-PasswordlessAccount $Account) -and (-not $service -or $service.StartName -ne $Account -or (Test-Path -LiteralPath (Join-Path $InstallPath '.rollback\Update')))) {
+        # Asked before anything stops. Undoing an interrupted update can bring back another account.
         $Password = (Get-Credential -UserName $Account -Message "Password of the account for the service $ServiceName").GetNetworkCredential().Password
     }
 
@@ -513,6 +513,10 @@ $rollbackPath = Join-Path $InstallPath '.rollback'
 $updatePath = "$rollbackPath\Update"
 if ((Test-Path -LiteralPath $rollbackPath) -and -not (Test-AdministratorFolder $rollbackPath)) {
     throw "Others than administrators can change $rollbackPath, so it can't be trusted as the earlier version. Check it and delete it. Nothing was changed."
+}
+
+if (Test-Path -LiteralPath $updatePath) {
+    Write-Warning "An earlier update of the service $ServiceName wasn't finished. Its files are put back first. If this run stops before that, solve the problem it names and run it again."
 }
 
 # A configuration that the new version refuses is found before anything stops, unless it is made only now.

@@ -257,6 +257,8 @@ function Invoke-ServicePackageFileCleanup {
     if ($legacy.Count -gt 0) {
         foreach ($fullPath in @(Get-ServicePackageFiles -Directory $root)) {
             $relative = $fullPath.Substring($rootPrefix.Length)
+            # An update keeps the earlier version there, also while this runs.
+            if ($relative -like '.rollback*\*') { continue }
             if ((Test-ServicePackagePathMatch -RelativePath $relative -Patterns $legacy) -and $seen.Add($relative)) {
                 $candidates.Add($relative)
             }
