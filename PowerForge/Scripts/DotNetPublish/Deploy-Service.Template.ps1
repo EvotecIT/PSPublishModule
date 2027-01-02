@@ -310,10 +310,15 @@ if ($ConfigPath) {
 }
 
 # A configuration is made only when it is missing. An example can be in use as the configuration too, and then it isn't replaced.
-$bootstrapFiles = @($package.ConfigBootstrapFiles) + $package.ConfigBootstrapRetainedFiles | Where-Object { $_ }
+$bootstrapFiles = @($package.ConfigBootstrapFiles) + $package.ConfigBootstrapRetainedFiles | Where-Object { $_ } | Select-Object -Unique
+$configSource = @($bootstrapFiles | Where-Object { $ConfigPath -and [IO.Path]::GetFullPath((Join-Path $InstallPath $_)) -eq $ConfigPath })
+if (-not $configSource) {
+    # A configuration in another folder is made from the file with its name, unless several have it.
+    $configSource = @($bootstrapFiles | Where-Object { $ConfigPath -and (Split-Path -Leaf $_) -eq (Split-Path -Leaf $ConfigPath) })
+}
+
 $configFiles = @(foreach ($file in $bootstrapFiles) {
-    $isConfig = $ConfigPath -and (Split-Path -Leaf $file) -eq (Split-Path -Leaf $ConfigPath)
-    $target = if ($isConfig) { $ConfigPath } else { Join-Path $InstallPath $file }
+    $target = if ($configSource.Count -eq 1 -and $file -eq $configSource[0]) { $ConfigPath } else { Join-Path $InstallPath $file }
     if (-not (Test-Path -LiteralPath $target)) { [pscustomobject]@{ Source = Join-Path $packagePath $file; Target = $target } }
 })
 $files = @($package.Files | Where-Object { $_ -notin $bootstrapFiles -and (Join-Path $InstallPath $_) -ne $ConfigPath })
@@ -435,18 +440,21 @@ function Save-EarlierVersion {
     $null = New-Item -ItemType Directory -Path "$updatePath.unfinished\Files"
     $existing = @($replaced | Where-Object { Test-Path -LiteralPath (Join-Path $InstallPath $_) -PathType Leaf })
     Copy-PackageFile $InstallPath "$updatePath.unfinished\Files" $existing
+    [IO.File]::WriteAllLines("$updatePath.unfinished\Files.txt", [string[]]$existing)
     [IO.File]::WriteAllLines("$updatePath.unfinished\Added.txt", [string[]]@($replaced | Where-Object { $_ -notin $existing }))
     Move-Item -LiteralPath "$updatePath.unfinished" -Destination $updatePath
+}
+
+function Get-StoredFile {
+    # A retired file is listed before it is moved here, so after an interruption it can still be in its place.
+    [IO.File]::ReadAllLines("$updatePath\Files.txt") | Where-Object { Test-Path -LiteralPath (Join-Path "$updatePath\Files" $_) -PathType Leaf }
 }
 
 function Undo-Update {
     # Puts back the files and the registration. Returns whether the earlier account still needs its password.
     [IO.File]::ReadAllLines("$updatePath\Added.txt") | ForEach-Object { Join-Path $InstallPath $_ } |
         Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Remove-Item -LiteralPath $_ -Force }
-    $cleanupFolder = if (Test-Path -LiteralPath $cleanupRecord) { [IO.File]::ReadAllText($cleanupRecord) }
-    foreach ($folder in @($cleanupFolder, "$updatePath\Files") | Where-Object { $_ -and (Test-Path -LiteralPath $_) }) {
-        Copy-PackageFile $folder $InstallPath @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($folder.Length + 1) })
-    }
+    Copy-PackageFile "$updatePath\Files" $InstallPath @(Get-StoredFile)
 
     $arguments = @{ PathName = $earlier.PathName }
     if ($earlier.DisplayName) { $arguments.DisplayName = $earlier.DisplayName }
@@ -464,9 +472,27 @@ function Undo-Update {
         throw "The files of the earlier version are back, but not the registration of the service $ServiceName (Win32_Service.Change=$($change.ReturnValue)). It is in $rollbackPath\Service.json."
     }
 
-    if ($cleanupFolder -and (Test-Path -LiteralPath $cleanupFolder)) { Remove-Item -LiteralPath $cleanupFolder -Recurse -Force }
     Remove-FinishedFolder $updatePath
     $needsPassword
+}
+
+function Complete-Update {
+    # Others may be able to change the backup folder, so the retired files go there only when nothing can need them back.
+    $retired = @(Get-StoredFile | Where-Object { $_ -notin $replaced })
+    if ($retired) {
+        try {
+            $backupPath = Get-BackupFolder $InstallPath $package.FileCleanup.BackupPath
+            Copy-PackageFile "$updatePath\Files" $backupPath $retired
+            Write-Host "Moved $($retired.Count) file(s) that this version no longer ships to $backupPath"
+        } catch {
+            $keptPath = "$rollbackPath-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+            Move-Item -LiteralPath $rollbackPath -Destination $keptPath
+            Write-Warning "The service is updated, but the files that this version no longer ships could not be moved to the backup folder. They are in $keptPath\Update\Files: $($_.Exception.Message)"
+            return
+        }
+    }
+
+    Remove-FinishedFolder $rollbackPath
 }
 
 function Start-Dependent {
@@ -480,12 +506,11 @@ function Start-Dependent {
     }
 }
 
-# .rollback has the registration and state before the update, and in Update the files, from just before they are replaced
-# until they are back. An interrupted update leaves it behind. Only administrators can change it, because it says which
+# .rollback has the registration and state before the update, and in Update the replaced and retired files, until they are
+# back or the new version runs. An interrupted update leaves it behind. Only administrators can change it, because it says which
 # program and account the service gets back.
 $rollbackPath = Join-Path $InstallPath '.rollback'
 $updatePath = "$rollbackPath\Update"
-$cleanupRecord = "$updatePath\CleanupFolder.txt"
 if ((Test-Path -LiteralPath $rollbackPath) -and -not (Test-AdministratorFolder $rollbackPath)) {
     throw "Others than administrators can change $rollbackPath, so it can't be trusted as the earlier version. Check it and delete it. Nothing was changed."
 }
@@ -503,6 +528,10 @@ if (-not (Test-Path -LiteralPath $rollbackPath)) {
 }
 
 $earlier = Get-Content -LiteralPath "$rollbackPath\Service.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+if (-not $Account -and $service.StartName -ne $earlier.StartName -and -not (Test-PasswordlessAccount $earlier.StartName)) {
+    throw "An earlier update left the service $ServiceName with the account $($service.StartName) instead of $($earlier.StartName). Set $($earlier.StartName) with its password in services.msc, or choose the account with -Account, then run Deploy-Service.ps1 again. Nothing was changed."
+}
+
 $dependents = @(@($earlier.Dependents) + $dependents | Where-Object { $_ } | Sort-Object -Unique)
 $starts = $earlier.State -ne 'Stopped' -and $service.StartMode -ne 'Disabled'
 $isProtected = $false
@@ -523,7 +552,7 @@ try {
         if ($ProtectFolder) { Protect-InstallFolder $accountSid $folders }
     }
 
-    $null = & $installScript @installer -UpgradeMode -PreserveExistingServiceArguments -Step Registration -CleanupRecordPath $cleanupRecord -Start:$starts
+    $null = & $installScript @installer -UpgradeMode -PreserveExistingServiceArguments -Step Registration -RetiredPath "$updatePath\Files" -Start:$starts
     if ($starts) { Assert-ServiceRunning }
 
     # The description and the recovery actions change only now, because the earlier ones can't be read and put back reliably.
@@ -567,7 +596,7 @@ try {
 }
 
 if ($starts) { Start-Dependent }
-Remove-FinishedFolder $rollbackPath
+Complete-Update
 if ($protection) {
     Write-OpenFolderWarning (@($InstallPath) + $(if ($ConfigPath) { Split-Path -Parent $ConfigPath }) + $folders)
 }

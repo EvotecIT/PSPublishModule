@@ -31,8 +31,9 @@
     Folder of the service. Defaults to the folder of this script. Deploy-Service.ps1 runs the script from the package.
 .PARAMETER Step
     Registration leaves the description and the recovery actions of an existing service alone, and Settings changes only them.
-.PARAMETER CleanupRecordPath
-    File that gets the path of the backup folder before the file cleanup moves anything there.
+.PARAMETER RetiredPath
+    Folder that gets the files this version no longer ships, in place of the backup folder. Their names are first added to
+    <folder>.txt. Deploy-Service.ps1 puts them back from there, or moves them to the backup folder after the update.
 .PARAMETER SkipFileCleanup
     Leaves files that this version no longer ships in place. By default, when ServicePackage.json configures
     FileCleanup, files an earlier version shipped and this one does not are moved to a dated backup folder.
@@ -57,7 +58,7 @@ param(
     [string]$InstallPath,
     [ValidateSet('All', 'Registration', 'Settings')]
     [string]$Step = 'All',
-    [string]$CleanupRecordPath,
+    [string]$RetiredPath,
     [switch]$SkipFileCleanup
 )
 $ErrorActionPreference = 'Stop'
@@ -203,7 +204,7 @@ function Invoke-ServicePackageFileCleanup {
 
         [string]$ActiveConfig,
 
-        [string]$RecordPath,
+        [string]$RetiredPath,
 
         # Records the installed files without moving anything. Files earlier versions shipped stay recorded,
         # so a later install can still retire them.
@@ -272,24 +273,17 @@ function Invoke-ServicePackageFileCleanup {
     })
     $failed = New-Object 'System.Collections.Generic.List[string]'
     if ($retired.Count -gt 0) {
-        $backupRoot = if ([string]::IsNullOrWhiteSpace($cleanup.BackupPath)) { '..\Backup' } else { [string]$cleanup.BackupPath }
-        if (-not [System.IO.Path]::IsPathRooted($backupRoot)) { $backupRoot = Join-Path -Path $root -ChildPath $backupRoot }
-        $backupRoot = [System.IO.Path]::GetFullPath($backupRoot).TrimEnd('\')
-        if ($backupRoot.Equals($root, [System.StringComparison]::OrdinalIgnoreCase) -or
-            $backupRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-            Write-Warning "The file cleanup backup folder is inside the service folder ($backupRoot); old files were left in place."
+        $destinationRoot = Get-BackupFolder $root $cleanup.BackupPath
+        if ($destinationRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Warning "The file cleanup backup folder is inside the service folder ($(Split-Path -Parent $destinationRoot)); old files were left in place."
             Write-ServicePackageInstalledFiles -Path $statePath -Files (@($shipped) + @($candidates))
             return
         }
-        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-        $destinationRoot = Join-Path -Path $backupRoot -ChildPath ('{0}-{1}' -f (Split-Path -Leaf $root), $stamp)
-        $suffix = 1
-        while (Test-Path -LiteralPath $destinationRoot) {
-            $destinationRoot = Join-Path -Path $backupRoot -ChildPath ('{0}-{1}-{2}' -f (Split-Path -Leaf $root), $stamp, $suffix)
-            $suffix++
+        if ($RetiredPath) {
+            $destinationRoot = $RetiredPath
+            [System.IO.File]::AppendAllLines("$RetiredPath.txt", [string[]]$retired)
         }
 
-        if ($RecordPath) { [System.IO.File]::WriteAllText($RecordPath, $destinationRoot) }
         $moved = 0
         foreach ($relative in $retired) {
             $source = Join-Path -Path $root -ChildPath $relative
@@ -312,7 +306,7 @@ function Invoke-ServicePackageFileCleanup {
                 Write-Warning "Could not move '$relative' to $destinationRoot`: $($_.Exception.Message)"
             }
         }
-        if ($moved -gt 0) {
+        if ($moved -gt 0 -and -not $RetiredPath) {
             Write-Host "Moved $moved file(s) that this version no longer ships to $destinationRoot"
         }
     }
@@ -487,7 +481,7 @@ if ($Step -eq 'All') { Set-ServiceRecovery }
 # a failure is reported and never stops the service from starting.
 try {
     Invoke-ServicePackageFileCleanup -Root $packageRoot -MetadataPath (Join-Path -Path $scriptRoot -ChildPath 'ServicePackage.json') `
-        -ActiveConfig (Get-ConfigOption $binaryPathName) -RecordPath $CleanupRecordPath -RecordOnly:$SkipFileCleanup
+        -ActiveConfig (Get-ConfigOption $binaryPathName) -RetiredPath $RetiredPath -RecordOnly:$SkipFileCleanup
 } catch {
     Write-Warning "File cleanup did not finish: $($_.Exception.Message)"
 }

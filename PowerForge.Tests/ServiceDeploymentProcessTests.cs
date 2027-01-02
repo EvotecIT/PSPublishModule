@@ -100,6 +100,23 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
     }
 
     [WindowsTheory]
+    [InlineData(@"A\settings.json")]
+    [InlineData(@"C\settings.json")]
+    public async Task ConfigurationsWithTheSameNameAreMadeInTheirOwnFolders(string config)
+    {
+        Write(_package, "a.example.json", "A");
+        Write(_package, "b.example.json", "B");
+        CreatePackage(configurations: new[] { ("a.example.json", @"A\settings.json"), ("b.example.json", @"B\settings.json") });
+
+        var outcome = await Deploy("powershell.exe", ("InstallPath", _installed), ("ConfigPath", config));
+
+        Assert.Null(outcome.Error);
+        Assert.Equal("A", Read(@"A\settings.json"));
+        Assert.Equal("B", Read(@"B\settings.json"));
+        Assert.False(File.Exists(Path.Combine(_installed, @"C\settings.json")));
+    }
+
+    [WindowsTheory]
     [InlineData("powershell.exe", "Running")]
     [InlineData("pwsh", "Stopped")]
     public async Task AnUpdateKeepsWhatBelongsToTheInstallation(string powerShell, string state)
@@ -122,12 +139,33 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Assert.Equal("mine", Read("logging.json"));
         Assert.Equal("state", Read(@"Output\state.db"));
         Assert.False(File.Exists(Path.Combine(_installed, "Retired.dll")));
+        var backup = Assert.Single(Directory.GetDirectories(Path.Combine(_root, "Backup")));
+        Assert.Equal(new[] { "Retired.dll" }, Directory.EnumerateFiles(backup, "*", SearchOption.AllDirectories).Select(Path.GetFileName));
         Assert.False(Directory.Exists(Path.Combine(_installed, ".rollback")));
         Assert.DoesNotContain("settings.json", InstalledRecord());
         Assert.DoesNotContain("logging.json", InstalledRecord());
         // Reading is only worth a warning that names the switch.
         Assert.Contains(Users, outcome.Access[""].Keys);
         Assert.Contains(outcome.Warnings, warning => warning.Contains("Ordinary users can read files", StringComparison.Ordinal) && warning.Contains("-ProtectFolder", StringComparison.Ordinal));
+    }
+
+    [WindowsFact]
+    public async Task RetiredFilesThatCannotBeMovedToTheBackupAreKept()
+    {
+        CreatePackage();
+        InstallEarlierVersion();
+        Directory.Delete(Path.Combine(_root, "Backup"));
+        Write(_root, "Backup", "a file in the place of the folder");
+
+        var outcome = await Deploy("powershell.exe");
+
+        Assert.Null(outcome.Error);
+        Assert.Equal("Running", outcome.Service!.State);
+        Assert.Equal("new", Read("Svc.dll"));
+        var kept = Assert.Single(Directory.GetDirectories(_installed, ".rollback*"));
+        Assert.Equal("old", File.ReadAllText(Path.Combine(kept, @"Update\Files\Retired.dll")));
+        Assert.Contains(outcome.Warnings, warning => warning.Contains(Path.Combine(kept, @"Update\Files"), StringComparison.Ordinal));
+        Assert.False(Directory.Exists(Path.Combine(_installed, ".rollback")));
     }
 
     [WindowsFact]
@@ -234,7 +272,8 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Assert.Equal(@"CONTOSO\svc$", outcome.Service.StartName);
         Assert.Equal("Earlier", outcome.Service.DisplayName);
         Assert.Equal(EarlierCommandLine, outcome.Service.PathName);
-        // Another installation with the same folder name made its own backup in the meantime.
+        // Another installation with the same folder name made its own backup in the meantime. Users can change that folder,
+        // and what they put in any backup before the update failed isn't in the installation.
         Assert.Equal(new[] { "Installed-other" }, Directory.GetDirectories(Path.Combine(_root, "Backup")).Select(Path.GetFileName));
         Assert.Equal("Running", outcome.Dependent);
         Assert.DoesNotContain(outcome.Log, line => line.StartsWith("sc failure", StringComparison.Ordinal) || line.StartsWith("describe", StringComparison.Ordinal));
@@ -344,6 +383,28 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
     }
 
     [WindowsFact]
+    public async Task AnotherAttemptWaitsForTheEarlierAccountOrANewOne()
+    {
+        CreatePackage();
+        InstallEarlierVersion();
+        var failed = await Deploy("powershell.exe", "start", ("Account", "LocalService"));
+        _service = failed.Service;
+        _dependent = failed.Dependent;
+        var before = ReadInstalled();
+
+        var repeated = await Deploy("powershell.exe");
+        var after = ReadInstalled();
+        var chosen = await Deploy("powershell.exe", ("Account", "LocalService"));
+
+        Assert.Contains(@"Set CONTOSO\svc with its password in services.msc, or choose the account with -Account", repeated.Error, StringComparison.Ordinal);
+        Assert.Empty(repeated.Log);
+        Assert.Contains(before, file => file.StartsWith(@".rollback\Service.json=", StringComparison.Ordinal));
+        Assert.Equal(before, after);
+        Assert.Null(chosen.Error);
+        Assert.Equal("Running", chosen.Service!.State);
+    }
+
+    [WindowsFact]
     public async Task AConfigurationThatTheNewVersionCannotReadStopsTheUpdate()
     {
         CreatePackage(protectedFolder: true);
@@ -369,6 +430,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Write(_installed, @".rollback\Update\Files\Svc.dll", "old");
         File.Copy(_program.Path, Path.Combine(_installed, @".rollback\Update\Files\Svc.exe"));
         // That version was another one, and it had a file that this package doesn't have.
+        Write(_installed, @".rollback\Update\Files.txt", "Svc.dll\r\nSvc.exe");
         Write(_installed, @".rollback\Update\Added.txt", "Interrupted.dll");
         Write(_installed, "Interrupted.dll", "interrupted");
         Write(_installed, @".rollback\Service.json", JsonSerializer.Serialize(new
@@ -436,8 +498,9 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
 
     private string EarlierCommandLine => $"\"{Path.Combine(_installed, "Svc.exe")}\" --config settings.json --label \"kept value\"";
 
-    private void CreatePackage(bool protectedFolder = false, bool delayedAutoStart = false)
+    private void CreatePackage(bool protectedFolder = false, bool delayedAutoStart = false, (string Source, string Destination)[]? configurations = null)
     {
+        configurations ??= new[] { ("settings.example.json", "settings.json"), ("logging.example.json", "logging.json") };
         Directory.CreateDirectory(_package);
         File.Copy(_program.Path, Path.Combine(_package, "Svc.exe"));
         Write(_package, "Svc.dll", "new");
@@ -456,7 +519,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
                 Arguments = "--config settings.json",
                 GenerateInstallScript = false,
                 DelayedAutoStart = delayedAutoStart,
-                ConfigBootstrap = new[] { new DotNetPublishConfigBootstrapRule { SourcePath = "settings.example.json", DestinationPath = "settings.json" }, new DotNetPublishConfigBootstrapRule { SourcePath = "logging.example.json", DestinationPath = "logging.json" } },
+                ConfigBootstrap = configurations.Select(file => new DotNetPublishConfigBootstrapRule { SourcePath = file.Source, DestinationPath = file.Destination }).ToArray(),
                 Recovery = new DotNetPublishServiceRecoveryOptions(),
                 FileCleanup = new DotNetPublishServiceFileCleanupOptions { LegacyFiles = new[] { "Retired.dll" } },
                 Deployment = new DotNetPublishServiceDeploymentOptions
@@ -612,7 +675,7 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
             if ($global:failure -eq 'always') { throw 'The service did not start.' }
             if ($global:failure -in 'start', 'exit' -and (Test-NewVersion)) {
                 $null = New-Item -ItemType Directory -Path "$PSScriptRoot\Backup\Installed-other" -Force
-                Set-Content "$PSScriptRoot\Backup\Installed-other\Other.dll" 'other'
+                foreach ($backup in Get-ChildItem "$PSScriptRoot\Backup") { foreach ($file in 'Planted.dll', 'Retired.dll') { Set-Content "$($backup.FullName)\$file" 'planted' } }
             }
 
             if ($global:failure -in 'start', 'slow', 'stuck' -and (Test-NewVersion)) {

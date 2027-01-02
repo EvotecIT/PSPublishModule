@@ -47,3 +47,12 @@ function Test-PasswordlessAccount {
     return $Name -in @('LocalSystem', 'NT AUTHORITY\SYSTEM', 'LocalService', 'NT AUTHORITY\LocalService', 'NetworkService', 'NT AUTHORITY\NetworkService') -or
         $Name -like 'NT SERVICE\*' -or $Name.EndsWith('$')
 }
+
+function Get-BackupFolder([string]$Root, [string]$BackupPath) {
+    # A new dated folder for the files that a version no longer ships.
+    if ([string]::IsNullOrWhiteSpace($BackupPath)) { $BackupPath = '..\Backup' }
+    $name = '{0}-{1}' -f (Split-Path -Leaf $Root), (Get-Date -Format 'yyyyMMdd-HHmmss')
+    $folder = $first = [IO.Path]::GetFullPath([IO.Path]::Combine($Root, $BackupPath, $name))
+    for ($suffix = 1; Test-Path -LiteralPath $folder; $suffix++) { $folder = "$first-$suffix" }
+    $folder
+}
