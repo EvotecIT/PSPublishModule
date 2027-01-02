@@ -68,16 +68,17 @@ internal sealed partial class DotNetServicePackager
         var executableRelativePath = DotNetPublishPaths.GetRelativePath(outputDir, executablePath)
             .Replace('/', '\\');
 
-        var generateInstall = service.GenerateInstallScript || service.GenerateRunOnceScript;
+        var generateInstall = service.GenerateInstallScript || service.GenerateRunOnceScript || service.Deployment is not null;
         var installPath = generateInstall ? Path.Combine(outputDir, "Install-Service.ps1") : null;
         var uninstallPath = service.GenerateUninstallScript ? Path.Combine(outputDir, "Uninstall-Service.ps1") : null;
         var runOncePath = service.GenerateRunOnceScript ? Path.Combine(outputDir, "Run-Once.ps1") : null;
+        var deployPath = service.Deployment is null ? null : Path.Combine(outputDir, "Deploy-Service.ps1");
         var metadataPath = Path.Combine(outputDir, MetadataFileName);
 
         if (!string.IsNullOrWhiteSpace(installPath))
             File.WriteAllText(
                 installPath!,
-                BuildInstallServiceScript(serviceName, displayName, description, executableRelativePath, arguments, service.Recovery),
+                BuildInstallServiceScript(serviceName, displayName, description, executableRelativePath, arguments, service.Recovery, service.DelayedAutoStart),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         if (!string.IsNullOrWhiteSpace(uninstallPath))
             File.WriteAllText(
@@ -88,6 +89,11 @@ internal sealed partial class DotNetServicePackager
             File.WriteAllText(
                 runOncePath!,
                 BuildRunOnceServiceScript(),
+                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        if (!string.IsNullOrWhiteSpace(deployPath))
+            File.WriteAllText(
+                deployPath!,
+                BuildDeployServiceScript(serviceName),
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
         var (bootstrapFiles, retainedBootstrapPaths) = ApplyConfigBootstrapRules(outputDir, service.ConfigBootstrap);
@@ -102,6 +108,7 @@ internal sealed partial class DotNetServicePackager
             InstallScriptPath = installPath,
             UninstallScriptPath = uninstallPath,
             RunOnceScriptPath = runOncePath,
+            DeployScriptPath = deployPath,
             MetadataPath = metadataPath,
             Recovery = service.Recovery is null
                 ? null
@@ -115,15 +122,28 @@ internal sealed partial class DotNetServicePackager
                     OnFailure = service.Recovery.OnFailure
                 },
             ConfigBootstrapFiles = bootstrapFiles,
-            FileCleanup = CloneFileCleanup(service.FileCleanup)
+            ConfigBootstrapRetainedFiles = retainedBootstrapPaths
+                .Select(path => DotNetPublishPaths.GetRelativePath(outputDir, path).Replace('/', '\\'))
+                .Except(bootstrapFiles, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
+            FileCleanup = CloneFileCleanup(service.FileCleanup),
+            DelayedAutoStart = service.DelayedAutoStart,
+            Deployment = ResolveDeployment(outputDir, serviceName, service.Deployment)
         };
         package.Files = ListPackageFiles(outputDir, stagedPayloadDir is null
             ? null
             : DotNetPublishPipelineRunner.CaptureStagedPublishChecksumFiles(stagedPayloadDir, outputDir, package)
                 .Concat(retainedBootstrapPaths));
 
-        var metadataJson = JsonSerializer.Serialize(package, PowerForgeJson.Report);
-        File.WriteAllText(metadataPath, metadataJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        // The file travels with the package, so it names the scripts beside it instead of the folders of this computer.
+        var metadata = JsonSerializer.SerializeToNode(package, PowerForgeJson.Report)!.AsObject();
+        foreach (var name in new[] { nameof(package.InstallScriptPath), nameof(package.UninstallScriptPath), nameof(package.RunOnceScriptPath), nameof(package.DeployScriptPath), nameof(package.MetadataPath) })
+        {
+            if (metadata[name] is { } path)
+                metadata[name] = Path.GetFileName(path.GetValue<string>());
+        }
+        File.WriteAllText(metadataPath, metadata.ToJsonString(PowerForgeJson.Report), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
         _logger.Info($"Generated service package metadata for '{targetName}' ({rid}) -> {metadataPath}");
         if (!string.IsNullOrWhiteSpace(installPath))
@@ -132,6 +152,8 @@ internal sealed partial class DotNetServicePackager
             _logger.Info($"Generated service uninstall script -> {uninstallPath}");
         if (!string.IsNullOrWhiteSpace(runOncePath))
             _logger.Info($"Generated service run-once script -> {runOncePath}");
+        if (!string.IsNullOrWhiteSpace(deployPath))
+            _logger.Info($"Generated service deploy script -> {deployPath}");
         if (bootstrapFiles.Length > 0)
             _logger.Info($"Applied {bootstrapFiles.Length} config bootstrap file(s) for '{targetName}' ({rid}).");
 
@@ -195,6 +217,20 @@ internal sealed partial class DotNetServicePackager
                 ?? Array.Empty<string>(),
             LegacyFiles = cleanup.LegacyFiles?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).ToArray()
                 ?? Array.Empty<string>()
+        };
+    }
+
+    private static DotNetPublishServiceDeploymentOptions? ResolveDeployment(
+        string outputDir, string serviceName, DotNetPublishServiceDeploymentOptions? deployment)
+    {
+        if (deployment is null) return null;
+        foreach (var path in deployment.ProtectedFolder?.WritablePaths ?? Array.Empty<string>())
+            DotNetPublishPaths.EnsurePathWithinRoot(outputDir, DotNetPublishPaths.ResolvePath(outputDir, path), $"Writable service folder '{path}'");
+
+        return new DotNetPublishServiceDeploymentOptions
+        {
+            InstallPath = string.IsNullOrWhiteSpace(deployment.InstallPath) ? $@"%ProgramFiles%\{serviceName}" : deployment.InstallPath,
+            ProtectedFolder = deployment.ProtectedFolder
         };
     }
 
@@ -280,7 +316,8 @@ internal sealed partial class DotNetServicePackager
         string description,
         string executableRelativePath,
         string? arguments,
-        DotNetPublishServiceRecoveryOptions? recovery)
+        DotNetPublishServiceRecoveryOptions? recovery,
+        bool delayedAutoStart = false)
     {
         var recoveryConfigured = recovery is not null;
         var recoveryEnabled = recovery?.Enabled == true;
@@ -297,6 +334,8 @@ internal sealed partial class DotNetServicePackager
             ["Description"] = EscapePowerShellSingleQuoted(description),
             ["ExecutableRelativePath"] = EscapePowerShellSingleQuoted(executableRelativePath),
             ["Arguments"] = EscapePowerShellSingleQuoted(arguments ?? string.Empty),
+            ["ServiceFunctions"] = LoadServiceFunctions(),
+            ["DelayedAutoStart"] = delayedAutoStart ? "$true" : "$false",
             ["RecoveryConfigured"] = recoveryConfigured ? "$true" : "$false",
             ["RecoveryEnabled"] = recoveryEnabled ? "$true" : "$false",
             ["RecoveryResetPeriodSeconds"] = recoveryResetPeriodSeconds.ToString(CultureInfo.InvariantCulture),
@@ -321,6 +360,23 @@ internal sealed partial class DotNetServicePackager
 
         int fallback = recovery is null || recovery.RestartDelaySeconds <= 0 ? 60 : recovery.RestartDelaySeconds;
         return [fallback, fallback, fallback];
+    }
+
+    private static string LoadServiceFunctions()
+        => EmbeddedScripts.Load("Scripts/DotNetPublish/Service.Functions.ps1").Trim();
+
+    private static string BuildDeployServiceScript(string serviceName)
+    {
+        var tokens = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["ServiceName"] = EscapePowerShellSingleQuoted(serviceName),
+            ["ServiceFunctions"] = LoadServiceFunctions()
+        };
+
+        return RenderServiceTemplate(
+            "Deploy-Service.ps1",
+            EmbeddedScripts.Load("Scripts/DotNetPublish/Deploy-Service.Template.ps1"),
+            tokens);
     }
 
     private static string BuildUninstallServiceScript(string serviceName)

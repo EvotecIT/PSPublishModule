@@ -891,7 +891,26 @@
           "type": "array",
           "items": { "$ref": "#/$defs/DotNetPublishConfigBootstrapRule" }
         },
-        "FileCleanup": { "anyOf": [{ "$ref": "#/$defs/DotNetPublishServiceFileCleanupOptions" }, { "type": "null" }] }
+        "FileCleanup": { "anyOf": [{ "$ref": "#/$defs/DotNetPublishServiceFileCleanupOptions" }, { "type": "null" }] },
+        "DelayedAutoStart": { "type": "boolean" },
+        "Deployment": { "anyOf": [{ "$ref": "#/$defs/DotNetPublishServiceDeploymentOptions" }, { "type": "null" }] }
+      }
+    },
+    "DotNetPublishServiceDeploymentOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "InstallPath": { "type": ["string", "null"] },
+        "ProtectedFolder": { "anyOf": [{ "$ref": "#/$defs/DotNetPublishServiceProtectedFolderOptions" }, { "type": "null" }] }
+      }
+    },
+    "DotNetPublishServiceProtectedFolderOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ReadAccess": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "WritablePaths": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "WritablePathsCommand": { "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
     },
     "DotNetPublishServiceFileCleanupOptions": {

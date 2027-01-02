@@ -32,6 +32,7 @@ public sealed class DotNetPublishChecksumInputsTests
                     Service = new DotNetPublishServicePackageOptions
                     {
                         ServiceName = "Synthetic.Checksum.Test",
+                        Deployment = new DotNetPublishServiceDeploymentOptions(),
                         ConfigBootstrap = new[] { new DotNetPublishConfigBootstrapRule
                         {
                             SourcePath = "settings.template.json", DestinationPath = "settings.json"
@@ -56,7 +57,7 @@ public sealed class DotNetPublishChecksumInputsTests
             Assert.Contains(Path.Combine(output, "app.exe"), artifact.PublishedChecksumFiles!);
             Assert.Contains(artifact.ServicePackage!.MetadataPath, artifact.PublishedChecksumFiles!);
             Assert.Equal(
-                new[] { "app.exe", "Install-Service.ps1", "ServicePackage.json", "settings.json", "settings.template.json", "Uninstall-Service.ps1" },
+                new[] { "app.exe", "Deploy-Service.ps1", "Install-Service.ps1", "ServicePackage.json", "settings.json", "settings.template.json", "Uninstall-Service.ps1" },
                 artifact.ServicePackage.Files);
             using var metadata = JsonDocument.Parse(File.ReadAllText(artifact.ServicePackage.MetadataPath));
             Assert.Equal(artifact.ServicePackage.Files, metadata.RootElement.GetProperty("Files")

@@ -22,6 +22,7 @@ public sealed partial class DotNetPublishPipelineRunner
                          servicePackage.InstallScriptPath,
                          servicePackage.UninstallScriptPath,
                          servicePackage.RunOnceScriptPath,
+                         servicePackage.DeployScriptPath,
                          servicePackage.MetadataPath
                      })
             {

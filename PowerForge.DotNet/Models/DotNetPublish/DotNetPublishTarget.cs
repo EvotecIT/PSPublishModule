@@ -386,6 +386,67 @@ public sealed class DotNetPublishServicePackageOptions
     /// package shipped and this version no longer ships into a dated backup folder.
     /// </summary>
     public DotNetPublishServiceFileCleanupOptions? FileCleanup { get; set; }
+
+    /// <summary>
+    /// When true, <c>Install-Service.ps1</c> and the service lifecycle register a new service with a delayed automatic
+    /// start. An update keeps the start mode of the installed service.
+    /// </summary>
+    public bool DelayedAutoStart { get; set; }
+
+    /// <summary>
+    /// Optional installation from the package. When set, the package gets a <c>Deploy-Service.ps1</c> that installs the
+    /// service or updates the installed one, and puts the earlier version back when that fails.
+    /// </summary>
+    public DotNetPublishServiceDeploymentOptions? Deployment { get; set; }
+}
+
+/// <summary>
+/// Installation of a service package with the generated <c>Deploy-Service.ps1</c>.
+/// </summary>
+/// <remarks>
+/// The script runs from the package, outside the installation, and calls <c>Install-Service.ps1</c>, which is always
+/// generated with it. It never replaces files that <see cref="DotNetPublishServicePackageOptions.ConfigBootstrap"/>
+/// creates; it copies them only when they are missing.
+/// </remarks>
+public sealed class DotNetPublishServiceDeploymentOptions
+{
+    /// <summary>
+    /// Folder of a new service. Environment variables are expanded on the computer that installs it.
+    /// Default: <c>%ProgramFiles%\&lt;ServiceName&gt;</c>.
+    /// </summary>
+    public string? InstallPath { get; set; }
+
+    /// <summary>
+    /// Optional permissions of the installation folder. When omitted, the folder keeps the permissions it inherits.
+    /// </summary>
+    public DotNetPublishServiceProtectedFolderOptions? ProtectedFolder { get; set; }
+}
+
+/// <summary>
+/// Leaves the folder of a new installation to SYSTEM, administrators and the account of the service.
+/// </summary>
+/// <remarks>
+/// The account of the service can read the program, and change files only in the folders named here. An update leaves
+/// permissions alone and warns when ordinary users can read or change files; <c>-ProtectFolder</c> then applies them.
+/// </remarks>
+public sealed class DotNetPublishServiceProtectedFolderOptions
+{
+    /// <summary>
+    /// Further accounts or groups that can read the folder, as names or security identifiers (SIDs).
+    /// </summary>
+    public string[] ReadAccess { get; set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Folders in which the account of the service can change files, relative to the installation folder.
+    /// </summary>
+    public string[] WritablePaths { get; set; } = Array.Empty<string>();
+
+    /// <summary>
+    /// Optional arguments with which the service executable prints the folders it writes to, a full path on each line,
+    /// and exits with 0. <c>--config</c> and the full path of the installed configuration follow when the service has one.
+    /// The command runs from the package; a folder that it names beside the program is used in the installation.
+    /// </summary>
+    public string[] WritablePathsCommand { get; set; } = Array.Empty<string>();
 }
 
 /// <summary>

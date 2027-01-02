@@ -27,6 +27,13 @@
     Uses the new executable with the existing arguments and active configuration option.
 .PARAMETER Start
     Starts the service after registration succeeds.
+.PARAMETER InstallPath
+    Folder of the service. Defaults to the folder of this script. Deploy-Service.ps1 runs the script from the package.
+.PARAMETER Step
+    Registration leaves the description and the recovery actions of an existing service alone, and Settings changes only them.
+.PARAMETER RetiredPath
+    Folder that gets the files this version no longer ships, in place of the backup folder. Their names are first added to
+    <folder>.txt. Deploy-Service.ps1 puts them back from there, or moves them to the backup folder after the update.
 .PARAMETER SkipFileCleanup
     Leaves files that this version no longer ships in place. By default, when ServicePackage.json configures
     FileCleanup, files an earlier version shipped and this one does not are moved to a dated backup folder.
@@ -48,12 +55,17 @@ param(
     [switch]$PreserveExistingServiceBinPath,
     [switch]$PreserveExistingServiceArguments,
     [switch]$Start,
+    [string]$InstallPath,
+    [ValidateSet('All', 'Registration', 'Settings')]
+    [string]$Step = 'All',
+    [string]$RetiredPath,
     [switch]$SkipFileCleanup
 )
 $ErrorActionPreference = 'Stop'
 
 $binaryRelative = '{{ExecutableRelativePath}}'
 $arguments = '{{Arguments}}'
+$delayedAutoStart = {{DelayedAutoStart}}
 $recoveryConfigured = {{RecoveryConfigured}}
 $recoveryEnabled = {{RecoveryEnabled}}
 $recoveryResetPeriodSeconds = {{RecoveryResetPeriodSeconds}}
@@ -61,42 +73,15 @@ $recoveryRestartDelayMilliseconds = @({{RecoveryRestartDelayMilliseconds}})
 $recoveryApplyToNonCrashFailures = {{RecoveryApplyToNonCrashFailures}}
 $recoveryFailureMode = '{{RecoveryFailureMode}}'
 
-$packageRoot = Split-Path -Parent $PSCommandPath
+$scriptRoot = Split-Path -Parent $PSCommandPath
+$packageRoot = if ($InstallPath) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallPath).TrimEnd('\') } else { $scriptRoot }
 $exePath = Join-Path -Path $packageRoot -ChildPath $binaryRelative
 
 if (-not (Test-Path -LiteralPath $exePath)) {
     throw "Service binary not found: $exePath"
 }
 
-function Get-CommandLineTokens {
-    param([string]$CommandLine)
-
-    # Keep original spans; option-like text inside a quoted value is never an option.
-    # A quote changes the Windows argument boundary only after an even number of backslashes.
-    $tokenStart = -1
-    $quoted = $false
-    $backslashes = 0
-    for ($index = 0; $index -le $CommandLine.Length; $index++) {
-        if ($index -eq $CommandLine.Length -or ([char]::IsWhiteSpace($CommandLine[$index]) -and -not $quoted)) {
-            if ($tokenStart -ge 0) {
-                $text = $CommandLine.Substring($tokenStart, $index - $tokenStart)
-                $equals = $text.IndexOf('=')
-                $optionName = if ($equals -ge 0) { $text.Substring(0, $equals) } else { $text }
-                # Classify only fixed option names, including whole-token quotes. Values stay raw.
-                # Escaped literal quotes leave a backslash and cannot match these ASCII names.
-                [pscustomobject]@{ Index = $tokenStart; Length = $index - $tokenStart; OptionName = $optionName.Replace('"', ''); HasEquals = $equals -ge 0 }
-                $tokenStart = -1
-            }
-            $backslashes = 0
-            continue
-        }
-        if ($tokenStart -lt 0) { $tokenStart = $index }
-        $character = $CommandLine[$index]
-        if ($character -eq '"' -and $backslashes % 2 -eq 0) { $quoted = -not $quoted }
-        if ($character -eq '\') { $backslashes++ } else { $backslashes = 0 }
-    }
-    if ($quoted) { throw 'The service command line contains an unterminated quoted argument.' }
-}
+{{ServiceFunctions}}
 
 function Set-CommandLineOption {
     param(
@@ -215,13 +200,18 @@ function Invoke-ServicePackageFileCleanup {
     param(
         [Parameter(Mandatory)][string]$Root,
 
+        [string]$MetadataPath = (Join-Path -Path $Root -ChildPath 'ServicePackage.json'),
+
+        [string]$ActiveConfig,
+
+        [string]$RetiredPath,
+
         # Records the installed files without moving anything. Files earlier versions shipped stay recorded,
         # so a later install can still retire them.
         [switch]$RecordOnly
     )
 
     $root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\')
-    $metadataPath = Join-Path -Path $root -ChildPath 'ServicePackage.json'
     if (-not (Test-Path -LiteralPath $metadataPath -PathType Leaf)) { return }
     $metadata = Get-Content -LiteralPath $metadataPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $cleanup = $metadata.FileCleanup
@@ -230,6 +220,14 @@ function Invoke-ServicePackageFileCleanup {
     $comparer = [System.StringComparer]::OrdinalIgnoreCase
     $current = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList $comparer
     foreach ($file in @($metadata.Files)) { [void]$current.Add(([string]$file).Replace('/', '\').Trim('\')) }
+    $rootPrefix = $root + '\'
+    # These belong to the administrator, also when a later version no longer ships or makes them, so they are never recorded.
+    $configurations = @($metadata.ConfigBootstrapFiles) + $metadata.ConfigBootstrapRetainedFiles
+    if ($ActiveConfig) {
+        $activePath = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($root, [Environment]::ExpandEnvironmentVariables($ActiveConfig)))
+        if ($activePath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { $configurations += $activePath.Substring($rootPrefix.Length) }
+    }
+    $shipped = @($current | Where-Object { $_ -notin $configurations })
 
     $statePath = Join-Path -Path $root -ChildPath 'ServicePackage.Installed.json'
     $previous = @()
@@ -245,7 +243,7 @@ function Invoke-ServicePackageFileCleanup {
 
     $candidates = New-Object 'System.Collections.Generic.List[string]'
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList $comparer
-    $rootPrefix = $root + '\'
+    foreach ($file in $configurations | Where-Object { $_ }) { [void]$seen.Add($file) }
     foreach ($entry in $previous) {
         $relative = ([string]$entry).Replace('/', '\').Trim('\')
         if ([string]::IsNullOrWhiteSpace($relative)) { continue }
@@ -259,6 +257,8 @@ function Invoke-ServicePackageFileCleanup {
     if ($legacy.Count -gt 0) {
         foreach ($fullPath in @(Get-ServicePackageFiles -Directory $root)) {
             $relative = $fullPath.Substring($rootPrefix.Length)
+            # An update keeps the earlier version there, also while this runs.
+            if ($relative -like '.rollback*\*') { continue }
             if ((Test-ServicePackagePathMatch -RelativePath $relative -Patterns $legacy) -and $seen.Add($relative)) {
                 $candidates.Add($relative)
             }
@@ -266,7 +266,7 @@ function Invoke-ServicePackageFileCleanup {
     }
 
     if ($RecordOnly) {
-        Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($candidates))
+        Write-ServicePackageInstalledFiles -Path $statePath -Files (@($shipped) + @($candidates))
         return
     }
 
@@ -275,21 +275,15 @@ function Invoke-ServicePackageFileCleanup {
     })
     $failed = New-Object 'System.Collections.Generic.List[string]'
     if ($retired.Count -gt 0) {
-        $backupRoot = if ([string]::IsNullOrWhiteSpace($cleanup.BackupPath)) { '..\Backup' } else { [string]$cleanup.BackupPath }
-        if (-not [System.IO.Path]::IsPathRooted($backupRoot)) { $backupRoot = Join-Path -Path $root -ChildPath $backupRoot }
-        $backupRoot = [System.IO.Path]::GetFullPath($backupRoot).TrimEnd('\')
-        if ($backupRoot.Equals($root, [System.StringComparison]::OrdinalIgnoreCase) -or
-            $backupRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-            Write-Warning "The file cleanup backup folder is inside the service folder ($backupRoot); old files were left in place."
-            Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($candidates))
+        $destinationRoot = Get-BackupFolder $root $cleanup.BackupPath
+        if ($destinationRoot.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            Write-Warning "The file cleanup backup folder is inside the service folder ($(Split-Path -Parent $destinationRoot)); old files were left in place."
+            Write-ServicePackageInstalledFiles -Path $statePath -Files (@($shipped) + @($candidates))
             return
         }
-        $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-        $destinationRoot = Join-Path -Path $backupRoot -ChildPath ('{0}-{1}' -f (Split-Path -Leaf $root), $stamp)
-        $suffix = 1
-        while (Test-Path -LiteralPath $destinationRoot) {
-            $destinationRoot = Join-Path -Path $backupRoot -ChildPath ('{0}-{1}-{2}' -f (Split-Path -Leaf $root), $stamp, $suffix)
-            $suffix++
+        if ($RetiredPath) {
+            $destinationRoot = $RetiredPath
+            [System.IO.File]::AppendAllLines("$RetiredPath.txt", [string[]]$retired)
         }
 
         $moved = 0
@@ -314,13 +308,38 @@ function Invoke-ServicePackageFileCleanup {
                 Write-Warning "Could not move '$relative' to $destinationRoot`: $($_.Exception.Message)"
             }
         }
-        if ($moved -gt 0) {
+        if ($moved -gt 0 -and -not $RetiredPath) {
             Write-Host "Moved $moved file(s) that this version no longer ships to $destinationRoot"
         }
     }
 
     # Files that could not be moved stay recognised, so the next install tries again.
-    Write-ServicePackageInstalledFiles -Path $statePath -Files (@($current) + @($failed))
+    Write-ServicePackageInstalledFiles -Path $statePath -Files (@($shipped) + @($failed))
+}
+
+function Set-ServiceRecovery {
+    if (-not $recoveryConfigured) { return }
+    $recoveryActions = if ($recoveryEnabled) {
+        ($recoveryRestartDelayMilliseconds | ForEach-Object { "restart/$_" }) -join '/'
+    } else {
+        # Windows PowerShell 5.1 drops empty native arguments. The quoted payload
+        # preserves the required empty value for `sc.exe failure ... actions= ""`.
+        '""'
+    }
+    $recoveryActionsConfigured = Invoke-ServiceRecoveryCommand `
+        -Arguments @('failure', $ServiceName, 'reset=', [string]$recoveryResetPeriodSeconds, 'actions=', $recoveryActions) `
+        -Operation $(if ($recoveryEnabled) { 'configure recovery actions' } else { 'clear recovery actions' })
+    if ($recoveryActionsConfigured) {
+        [void](Invoke-ServiceRecoveryCommand `
+            -Arguments @('failureflag', $ServiceName, $(if ($recoveryEnabled -and $recoveryApplyToNonCrashFailures) { '1' } else { '0' })) `
+            -Operation 'configure the recovery failure flag')
+    }
+}
+
+if ($Step -eq 'Settings') {
+    Set-ServiceRecovery
+    Set-Service -Name $ServiceName -Description $Description
+    return
 }
 
 $binaryPathName = '"' + $exePath + '"'
@@ -396,7 +415,7 @@ $servicePassword = $Password
 if ($Account -eq 'NT AUTHORITY\SYSTEM') { $Account = 'LocalSystem' }
 if ($Account -eq 'LocalService') { $Account = 'NT AUTHORITY\LocalService' }
 if ($Account -eq 'NetworkService') { $Account = 'NT AUTHORITY\NetworkService' }
-$passwordlessAccount = $Account -in @('LocalSystem', 'NT AUTHORITY\SYSTEM', 'LocalService', 'NT AUTHORITY\LocalService', 'NetworkService', 'NT AUTHORITY\NetworkService') -or $Account.EndsWith('$')
+$passwordlessAccount = Test-PasswordlessAccount -Name $Account
 $changeAccount = $PSBoundParameters.ContainsKey('Account') -and
     ($null -eq $service -or $Account -ne $service.StartName -or $PSBoundParameters.ContainsKey('Password'))
 $needsCredential = ($null -eq $service -or $changeAccount) -and
@@ -436,7 +455,7 @@ if ($existing) {
         throw "Failed to update existing service '$ServiceName' (Win32_Service.Change=$returnValue)."
     }
 
-    Set-Service -Name $ServiceName -DisplayName $DisplayName -Description $Description
+    if ($Step -eq 'All') { Set-Service -Name $ServiceName -DisplayName $DisplayName -Description $Description }
 } else {
     if ($passwordlessAccount -and $Account -notin @('LocalSystem', 'NT AUTHORITY\SYSTEM')) {
         $createArguments = @{
@@ -452,30 +471,19 @@ if ($existing) {
     } else {
         New-Service @newServiceParams | Out-Null
     }
+    if ($delayedAutoStart) {
+        $output = & sc.exe config $ServiceName start= delayed-auto 2>&1
+        if ($LASTEXITCODE -ne 0) { Write-Warning "The service '$ServiceName' starts without a delay (sc.exe exit $LASTEXITCODE). $($output -join ' ')" }
+    }
 }
 
-if ($recoveryConfigured) {
-    $recoveryActions = if ($recoveryEnabled) {
-        ($recoveryRestartDelayMilliseconds | ForEach-Object { "restart/$_" }) -join '/'
-    } else {
-        # Windows PowerShell 5.1 drops empty native arguments. The quoted payload
-        # preserves the required empty value for `sc.exe failure ... actions= ""`.
-        '""'
-    }
-    $recoveryActionsConfigured = Invoke-ServiceRecoveryCommand `
-        -Arguments @('failure', $ServiceName, 'reset=', [string]$recoveryResetPeriodSeconds, 'actions=', $recoveryActions) `
-        -Operation $(if ($recoveryEnabled) { 'configure recovery actions' } else { 'clear recovery actions' })
-    if ($recoveryActionsConfigured) {
-        [void](Invoke-ServiceRecoveryCommand `
-            -Arguments @('failureflag', $ServiceName, $(if ($recoveryEnabled -and $recoveryApplyToNonCrashFailures) { '1' } else { '0' })) `
-            -Operation 'configure the recovery failure flag')
-    }
-}
+if ($Step -eq 'All') { Set-ServiceRecovery }
 
 # The service is stopped or not yet started, so no shipped file is in use. Cleanup is housekeeping:
 # a failure is reported and never stops the service from starting.
 try {
-    Invoke-ServicePackageFileCleanup -Root $packageRoot -RecordOnly:$SkipFileCleanup
+    Invoke-ServicePackageFileCleanup -Root $packageRoot -MetadataPath (Join-Path -Path $scriptRoot -ChildPath 'ServicePackage.json') `
+        -ActiveConfig (Get-ConfigOption $binaryPathName) -RetiredPath $RetiredPath -RecordOnly:$SkipFileCleanup
 } catch {
     Write-Warning "File cleanup did not finish: $($_.Exception.Message)"
 }
