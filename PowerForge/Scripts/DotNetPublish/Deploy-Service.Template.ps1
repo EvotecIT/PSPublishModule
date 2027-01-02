@@ -477,11 +477,15 @@ function Undo-Update {
 }
 
 function Complete-Update {
-    # Others may be able to change the backup folder, so the retired files go there only when nothing can need them back.
+    # The retired files go to the backup folder only when nothing can need them back, and not where others could redirect them with a link.
     $retired = @(Get-StoredFile | Where-Object { $_ -notin $replaced })
     if ($retired) {
         try {
             $backupPath = Get-BackupFolder $InstallPath $package.FileCleanup.BackupPath
+            $existing = $backupPath
+            while (-not (Test-Path -LiteralPath $existing)) { $existing = Split-Path -Parent $existing }
+            if ((Get-OpenAccess $existing) -eq 'change') { throw "Others can change $existing." }
+
             Copy-PackageFile "$updatePath\Files" $backupPath $retired
             Write-Host "Moved $($retired.Count) file(s) that this version no longer ships to $backupPath"
         } catch {
@@ -535,6 +539,9 @@ $earlier = Get-Content -LiteralPath "$rollbackPath\Service.json" -Raw -Encoding 
 if (-not $Account -and $service.StartName -ne $earlier.StartName -and -not (Test-PasswordlessAccount $earlier.StartName)) {
     throw "An earlier update left the service $ServiceName with the account $($service.StartName) instead of $($earlier.StartName). Set $($earlier.StartName) with its password in services.msc, or choose the account with -Account, then run Deploy-Service.ps1 again. Nothing was changed."
 }
+
+# Undoing an interrupted update brings the earlier account back, so that one needs the permissions.
+if ($ProtectFolder -and -not $Account) { $accountSid = Resolve-AccountSid $earlier.StartName }
 
 $dependents = @(@($earlier.Dependents) + $dependents | Where-Object { $_ } | Sort-Object -Unique)
 $starts = $earlier.State -ne 'Stopped' -and $service.StartMode -ne 'Disabled'

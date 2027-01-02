@@ -185,6 +185,9 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         Assert.DoesNotContain(Users, outcome.Access["Output"].Keys);
         Assert.StartsWith("Modify", outcome.Access["Output"][LocalService], StringComparison.Ordinal);
         Assert.DoesNotContain(outcome.Warnings, warning => warning.Contains("Ordinary users", StringComparison.Ordinal));
+        // Others can change the backup folder too, so the retired file stays in the closed installation folder.
+        Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(_root, "Backup")));
+        Assert.True(File.Exists(Path.Combine(Assert.Single(Directory.GetDirectories(_installed, ".rollback*")), @"Update\Files\Retired.dll")));
         // The program names it as a folder inside the installation: <installation>\..\Elsewhere.
         Assert.False(Directory.Exists(Path.Combine(_root, "Elsewhere")));
         Assert.Empty(Directory.GetDirectories(target));
@@ -495,6 +498,28 @@ public sealed class ServiceDeploymentProcessTests : IClassFixture<ServiceDeploym
         using var process = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{path}\" \"{target}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
         await process.WaitForExitAsync();
         Assert.True(Directory.Exists(path));
+    }
+
+    [WindowsFact]
+    public async Task TheAccountThatAnInterruptedUpdateReplacedGetsThePermissions()
+    {
+        CreatePackage(protectedFolder: true);
+        InstallEarlierVersion("Stopped", @"NT AUTHORITY\LocalService");
+        Write(_installed, @".rollback\Update\Files\Svc.dll", "old");
+        Write(_installed, @".rollback\Update\Files.txt", "Svc.dll");
+        Write(_installed, @".rollback\Update\Added.txt", "");
+        Write(_installed, @".rollback\Service.json", JsonSerializer.Serialize(new
+        {
+            PathName = EarlierCommandLine, _service!.StartName, _service.DisplayName, _service.State, Dependents = Array.Empty<string>()
+        }));
+        _rollbackIsOurs = true;
+        _service = _service with { StartName = @"NT AUTHORITY\NetworkService" };
+
+        var outcome = await Deploy("powershell.exe", ("ProtectFolder", "$true"));
+
+        Assert.Null(outcome.Error);
+        Assert.Equal(@"NT AUTHORITY\LocalService", outcome.Service!.StartName);
+        Assert.Equal(new[] { LocalSystem, LocalService, "me" }.Order(), outcome.Access[""].Keys.Order());
     }
 
     private string EarlierCommandLine => $"\"{Path.Combine(_installed, "Svc.exe")}\" --config settings.json --label \"kept value\"";
