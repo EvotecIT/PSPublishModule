@@ -28,6 +28,18 @@
     if ($quoted) { throw 'The service command line contains an unterminated quoted argument.' }
 }
 
+function Get-ConfigOption([string]$CommandLine) {
+    # The path in --config or --config-path, without quotes.
+    $tokens = @(Get-CommandLineTokens -CommandLine $CommandLine)
+    for ($index = 0; $index -lt $tokens.Count; $index++) {
+        $token = $tokens[$index]
+        if ($token.OptionName -notin '--config', '--config-path') { continue }
+        $text = $CommandLine.Substring($token.Index, $token.Length)
+        if ($token.HasEquals) { return $text.Substring($text.IndexOf('=') + 1).Trim('"') }
+        if ($index + 1 -lt $tokens.Count) { return $CommandLine.Substring($tokens[$index + 1].Index, $tokens[$index + 1].Length).Trim('"') }
+    }
+}
+
 function Test-PasswordlessAccount {
     param([string]$Name)
 

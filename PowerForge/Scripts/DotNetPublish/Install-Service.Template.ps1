@@ -31,6 +31,8 @@
     Folder of the service. Defaults to the folder of this script. Deploy-Service.ps1 runs the script from the package.
 .PARAMETER Step
     Registration leaves the description and the recovery actions of an existing service alone, and Settings changes only them.
+.PARAMETER CleanupRecordPath
+    File that gets the path of the backup folder before the file cleanup moves anything there.
 .PARAMETER SkipFileCleanup
     Leaves files that this version no longer ships in place. By default, when ServicePackage.json configures
     FileCleanup, files an earlier version shipped and this one does not are moved to a dated backup folder.
@@ -55,6 +57,7 @@ param(
     [string]$InstallPath,
     [ValidateSet('All', 'Registration', 'Settings')]
     [string]$Step = 'All',
+    [string]$CleanupRecordPath,
     [switch]$SkipFileCleanup
 )
 $ErrorActionPreference = 'Stop'
@@ -198,6 +201,10 @@ function Invoke-ServicePackageFileCleanup {
 
         [string]$MetadataPath = (Join-Path -Path $Root -ChildPath 'ServicePackage.json'),
 
+        [string]$ActiveConfig,
+
+        [string]$RecordPath,
+
         # Records the installed files without moving anything. Files earlier versions shipped stay recorded,
         # so a later install can still retire them.
         [switch]$RecordOnly
@@ -212,8 +219,14 @@ function Invoke-ServicePackageFileCleanup {
     $comparer = [System.StringComparer]::OrdinalIgnoreCase
     $current = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList $comparer
     foreach ($file in @($metadata.Files)) { [void]$current.Add(([string]$file).Replace('/', '\').Trim('\')) }
-    # A configuration made from an example belongs to the administrator, also when a later version no longer makes one.
-    $shipped = @($current | Where-Object { $_ -notin $metadata.ConfigBootstrapFiles -and $_ -notin $metadata.ConfigBootstrapRetainedFiles })
+    $rootPrefix = $root + '\'
+    # These belong to the administrator, also when a later version no longer ships or makes them, so they are never recorded.
+    $configurations = @($metadata.ConfigBootstrapFiles) + $metadata.ConfigBootstrapRetainedFiles
+    if ($ActiveConfig) {
+        $activePath = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($root, [Environment]::ExpandEnvironmentVariables($ActiveConfig)))
+        if ($activePath.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) { $configurations += $activePath.Substring($rootPrefix.Length) }
+    }
+    $shipped = @($current | Where-Object { $_ -notin $configurations })
 
     $statePath = Join-Path -Path $root -ChildPath 'ServicePackage.Installed.json'
     $previous = @()
@@ -229,7 +242,7 @@ function Invoke-ServicePackageFileCleanup {
 
     $candidates = New-Object 'System.Collections.Generic.List[string]'
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' -ArgumentList $comparer
-    $rootPrefix = $root + '\'
+    foreach ($file in $configurations | Where-Object { $_ }) { [void]$seen.Add($file) }
     foreach ($entry in $previous) {
         $relative = ([string]$entry).Replace('/', '\').Trim('\')
         if ([string]::IsNullOrWhiteSpace($relative)) { continue }
@@ -276,6 +289,7 @@ function Invoke-ServicePackageFileCleanup {
             $suffix++
         }
 
+        if ($RecordPath) { [System.IO.File]::WriteAllText($RecordPath, $destinationRoot) }
         $moved = 0
         foreach ($relative in $retired) {
             $source = Join-Path -Path $root -ChildPath $relative
@@ -472,7 +486,8 @@ if ($Step -eq 'All') { Set-ServiceRecovery }
 # The service is stopped or not yet started, so no shipped file is in use. Cleanup is housekeeping:
 # a failure is reported and never stops the service from starting.
 try {
-    Invoke-ServicePackageFileCleanup -Root $packageRoot -MetadataPath (Join-Path -Path $scriptRoot -ChildPath 'ServicePackage.json') -RecordOnly:$SkipFileCleanup
+    Invoke-ServicePackageFileCleanup -Root $packageRoot -MetadataPath (Join-Path -Path $scriptRoot -ChildPath 'ServicePackage.json') `
+        -ActiveConfig (Get-ConfigOption $binaryPathName) -RecordPath $CleanupRecordPath -RecordOnly:$SkipFileCleanup
 } catch {
     Write-Warning "File cleanup did not finish: $($_.Exception.Message)"
 }

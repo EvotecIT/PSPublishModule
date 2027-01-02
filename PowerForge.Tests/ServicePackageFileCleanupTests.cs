@@ -141,6 +141,36 @@ public sealed class ServicePackageFileCleanupTests
         }
     }
 
+    // A configuration belongs to the administrator: recording it would let a later version move it away.
+    [WindowsFact]
+    public async Task AConfigurationIsNeverRecordedAsAShippedFile()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "PowerForge.Tests", Guid.NewGuid().ToString("N"))).FullName;
+        try
+        {
+            var service = CreateCleanupService(root);
+            Write(service, "logging.json");
+            Write(service, "Old.dll");
+            var metadataPath = Path.Combine(service, "ServicePackage.json");
+            var metadata = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(metadataPath))!.AsObject();
+            metadata["ConfigBootstrapRetainedFiles"] = new System.Text.Json.Nodes.JsonArray("logging.json");
+            File.WriteAllText(metadataPath, metadata.ToJsonString());
+            var recordPath = Path.Combine(service, "ServicePackage.Installed.json");
+            File.WriteAllText(recordPath, JsonSerializer.Serialize(new { Files = new[] { "logging.json", "Old.dll" } }));
+
+            await RunCleanup(service, recordOnly: true);
+
+            using var record = JsonDocument.Parse(File.ReadAllText(recordPath));
+            var files = record.RootElement.GetProperty("Files").EnumerateArray().Select(file => file.GetString()).ToArray();
+            Assert.Contains("Old.dll", files);
+            Assert.DoesNotContain("logging.json", files);
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); } catch { /* best effort */ }
+        }
+    }
+
     private static string CreateCleanupService(string root)
     {
         var service = Directory.CreateDirectory(Path.Combine(root, "Install", "Service")).FullName;

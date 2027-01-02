@@ -5,10 +5,10 @@
 .DESCRIPTION
     Run it from the folder of the new package, outside the installation. An update keeps the account, the start mode, the
     command line, the configuration and every file the package doesn't ship. When the new version can't be copied,
-    registered or started, the earlier files and registration come back. After an interrupted update, run it again.
+    registered or started, the earlier files and registration come back. After an interrupted update, run it again: it
+    first undoes what was done.
 
-    Nothing from the installation runs with the rights of this session, because others may be able to change it. Keep the
-    package in a folder that only administrators can change.
+    Nothing is installed into a folder that ordinary users can change. Keep the package in such a closed folder too.
 
     Configuration files that the package makes from an example are copied only when they are missing. A new service whose
     configuration was just made that way isn't started.
@@ -25,7 +25,8 @@
 .PARAMETER Password
     Password of the account. It is asked for when the account needs one.
 .PARAMETER ProtectFolder
-    Gives the folder of an installed service the permissions of a new one. Permissions set inside it are replaced.
+    Gives the folder of an installed service the permissions of a new one, before anything is written there. Permissions
+    set inside it are replaced.
 .EXAMPLE
     .\Deploy-Service.ps1 -WhatIf
 .OUTPUTS
@@ -44,18 +45,6 @@ $ErrorActionPreference = 'Stop'
 
 {{ServiceFunctions}}
 
-function Get-ConfigOption([string]$CommandLine) {
-    # The path in --config or --config-path, without quotes.
-    $tokens = @(Get-CommandLineTokens -CommandLine $CommandLine)
-    for ($index = 0; $index -lt $tokens.Count; $index++) {
-        $token = $tokens[$index]
-        if ($token.OptionName -notin '--config', '--config-path') { continue }
-        $text = $CommandLine.Substring($token.Index, $token.Length)
-        if ($token.HasEquals) { return $text.Substring($text.IndexOf('=') + 1).Trim('"') }
-        if ($index + 1 -lt $tokens.Count) { return $CommandLine.Substring($tokens[$index + 1].Index, $tokens[$index + 1].Length).Trim('"') }
-    }
-}
-
 function Get-InstalledService {
     Get-CimInstance -ClassName Win32_Service -Filter "Name='$($ServiceName.Replace("'", "''"))'"
 }
@@ -72,7 +61,53 @@ function Copy-PackageFile([string]$From, [string]$To, [string[]]$Files) {
     }
 }
 
+function Copy-MissingConfig {
+    foreach ($file in $configFiles) {
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file.Target) -Force
+        Copy-Item -LiteralPath $file.Source -Destination $file.Target
+    }
+}
+
+function Remove-MadeConfig {
+    $result.CreatedConfigFiles | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Remove-Item -LiteralPath $_ -Force }
+}
+
+function Find-Link([string]$Path) {
+    # The first link on the way from a path up to the installation folder, which counts too. Permissions set on a link don't
+    # reach its target, and files written below it land there.
+    while (Test-Inside $Path $InstallPath) {
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+        if ($item -and $item.LinkType -in 'Junction', 'SymbolicLink') { return $Path }
+        $Path = Split-Path -Parent $Path
+    }
+}
+
+function Assert-NoLink {
+    $links = @(@($replaced | ForEach-Object { Join-Path $InstallPath $_ }) + $result.CreatedConfigFiles | ForEach-Object { Find-Link $_ } | Sort-Object -Unique)
+    if ($links) { throw "The package has files where the installation has a link: $($links -join ', '). Replace it with a folder or file." }
+}
+
+function Find-ServiceProcess {
+    $id = (Get-InstalledService).ProcessId
+    if ($id) { $script:processId = $id }
+}
+
+function Stop-ServiceProcess {
+    Find-ServiceProcess
+    Stop-Service -Name $ServiceName -Force
+    if ($processId) {
+        # The files stay in use until the process is gone.
+        Wait-Process -Id $processId -Timeout 60 -ErrorAction SilentlyContinue
+        if (Get-Process -Id $processId -ErrorAction SilentlyContinue) {
+            throw "The service $ServiceName is stopped, but its process $processId still runs and uses the files. End it, then run Deploy-Service.ps1 again."
+        }
+
+        $script:processId = 0
+    }
+}
+
 function Assert-ServiceRunning {
+    Find-ServiceProcess
     # A configuration that the new version refuses ends the service right after its start.
     Start-Sleep -Seconds 5
     if ((Get-Service -Name $ServiceName).Status -ne 'Running') {
@@ -171,6 +206,11 @@ function Protect-InstallFolder([string]$AccountSid, [string[]]$WritableFolders) 
     Set-Permission (Get-Item -LiteralPath $InstallPath -Force) $acl
     Reset-Permission $InstallPath
     foreach ($folder in $WritableFolders | Where-Object { $AccountSid -ne 'S-1-5-18' -and (Test-Inside $_ $InstallPath) }) {
+        if ($link = Find-Link $folder) {
+            Write-Warning "The service writes to $folder, and $link is a link. Give the account of the service access to its target yourself."
+            continue
+        }
+
         $null = New-Item -ItemType Directory -Path $folder -Force
         $acl = Get-Acl -LiteralPath $folder
         $acl.AddAccessRule((New-FolderRule $AccountSid 'Modify'))
@@ -282,9 +322,15 @@ if ($missing) {
     throw "The package is incomplete: $($missing -join ', '). Nothing was changed."
 }
 
+$replaced = @($files) + 'ServicePackage.Installed.json'
 $blocked = @(@($files) + $bootstrapFiles | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $InstallPath $_) -PathType Container) })
 if ($blocked) {
     throw "$InstallPath has a folder where the package has a file: $($blocked -join ', '). Nothing was changed."
+}
+
+$processId = 0
+$result = [pscustomobject]@{
+    ServiceName = $ServiceName; InstallPath = $InstallPath; ConfigPath = $ConfigPath; IsNew = -not $service; CreatedConfigFiles = @($configFiles | ForEach-Object { $_.Target })
 }
 
 if (-not $PSCmdlet.ShouldProcess("$ServiceName in $InstallPath", "$(if ($service) { 'Update' } else { 'Install' }) the service with $($files.Count) files from $packagePath")) {
@@ -294,6 +340,24 @@ if (-not $PSCmdlet.ShouldProcess("$ServiceName in $InstallPath", "$(if ($service
 $ConfirmPreference = 'None'
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Installing the service needs an elevated session.'
+}
+
+Assert-NoLink
+if (-not $ProtectFolder -and ($service -or -not $protection)) {
+    # Who can change the folder could redirect what is written there with the rights of this session.
+    $existing = $InstallPath
+    while (-not (Test-Path -LiteralPath $existing)) { $existing = Split-Path -Parent $existing }
+    $open = @(@($existing) + @($files | ForEach-Object { Split-Path -Parent (Join-Path $InstallPath $_) }) | Sort-Object -Unique |
+        Where-Object { (Test-Path -LiteralPath $_) -and (Get-OpenAccess $_) -eq 'change' })
+    if ($open) {
+        $advice = if ($protection) {
+            'Add -ProtectFolder, which leaves the installation to SYSTEM, administrators and the account of the service.'
+        } else {
+            "Leave it to SYSTEM and administrators first, and give the account of the service only the access it needs: icacls.exe '$InstallPath' /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F'"
+        }
+
+        throw "Ordinary users can change files in $($open -join ', '), so nothing is installed there. $advice"
+    }
 }
 
 if ($protection) {
@@ -324,25 +388,27 @@ if ($Account) {
     if ($Password) { $installer.Password = $Password }
 }
 
-$result = [pscustomobject]@{
-    ServiceName = $ServiceName; InstallPath = $InstallPath; ConfigPath = $ConfigPath; IsNew = -not $service; CreatedConfigFiles = @($configFiles | ForEach-Object { $_.Target })
-}
 $installScript = Join-Path $packagePath 'Install-Service.ps1'
 $folders = @()
 if (-not $service) {
-    if ($protection) { Protect-InstallFolder $accountSid }
-    Copy-PackageFile $packagePath $InstallPath $files
-    foreach ($file in $configFiles) {
-        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file.Target) -Force
-        Copy-Item -LiteralPath $file.Source -Destination $file.Target
+    $registered = $false
+    try {
+        if ($protection) { Protect-InstallFolder $accountSid }
+        Assert-NoLink
+        Copy-PackageFile $packagePath $InstallPath $files
+        Copy-MissingConfig
+        if ($protection) {
+            $folders = @(Get-WritableFolder)
+            Protect-InstallFolder $accountSid $folders
+        }
+
+        $null = & $installScript @installer -Start:(-not $configFiles)
+        $registered = $true
+    } finally {
+        # Another attempt would take an example that nobody edited for the configuration, and start the service.
+        if (-not $registered) { Remove-MadeConfig }
     }
 
-    if ($protection) {
-        $folders = @(Get-WritableFolder)
-        Protect-InstallFolder $accountSid $folders
-    }
-
-    $null = & $installScript @installer -Start:(-not $configFiles)
     if ($configFiles) {
         Write-Warning "Edit $($result.CreatedConfigFiles -join ', '), then run: Start-Service '$ServiceName'"
     } else {
@@ -353,98 +419,34 @@ if (-not $service) {
     return $result
 }
 
-function Remove-Rollback {
-    # Renamed first, so that an interruption can't leave a part of it that passes for the earlier version.
-    Move-Item -LiteralPath $rollbackPath -Destination $unfinishedPath
-    Remove-Item -LiteralPath $unfinishedPath -Recurse -Force
+function New-UnfinishedFolder([string]$Path) {
+    # It gets its real name when it is complete, so an interruption can't leave a part that passes for all of it.
+    if (Test-Path -LiteralPath "$Path.unfinished") { Remove-Item -LiteralPath "$Path.unfinished" -Recurse -Force }
+    New-Item -ItemType Directory -Path "$Path.unfinished"
 }
 
-function Start-Dependent {
-    # In any order, because Windows first starts what a service depends on.
-    foreach ($name in $dependents) {
-        try {
-            Start-Service -Name $name
-        } catch {
-            Write-Warning "The service $name, which depends on $ServiceName, doesn't start again: $($_.Exception.Message)"
-        }
-    }
+function Remove-FinishedFolder([string]$Path) {
+    Move-Item -LiteralPath $Path -Destination "$Path.unfinished"
+    Remove-Item -LiteralPath "$Path.unfinished" -Recurse -Force
 }
 
-function Get-CleanupFolder {
-    # Where Install-Service.ps1 moves files that the new version no longer ships.
-    if (-not $package.FileCleanup) { return }
-    $backupPath = [IO.Path]::GetFullPath([IO.Path]::Combine($InstallPath, $package.FileCleanup.BackupPath))
-    if (Test-Path -LiteralPath $backupPath) {
-        Get-ChildItem -LiteralPath $backupPath -Directory -Filter "$(Split-Path -Leaf $InstallPath)-*" | ForEach-Object { $_.FullName }
-    }
+function Save-EarlierVersion {
+    $null = New-UnfinishedFolder $updatePath
+    $null = New-Item -ItemType Directory -Path "$updatePath.unfinished\Files"
+    $existing = @($replaced | Where-Object { Test-Path -LiteralPath (Join-Path $InstallPath $_) -PathType Leaf })
+    Copy-PackageFile $InstallPath "$updatePath.unfinished\Files" $existing
+    [IO.File]::WriteAllLines("$updatePath.unfinished\Added.txt", [string[]]@($replaced | Where-Object { $_ -notin $existing }))
+    Move-Item -LiteralPath "$updatePath.unfinished" -Destination $updatePath
 }
 
-# What the update replaces. An interrupted update leaves the folder behind, and it still has the version that worked.
-# Only administrators can change it, because it says which program and account the service gets back.
-$rollbackPath = Join-Path $InstallPath '.rollback'
-$unfinishedPath = "$rollbackPath.unfinished"
-$replaced = @($files) + 'ServicePackage.Installed.json'
-if (Test-Path -LiteralPath $unfinishedPath) {
-    Remove-Item -LiteralPath $unfinishedPath -Recurse -Force
-}
-
-$dependents = @((Get-Service -Name $ServiceName).DependentServices | Where-Object { $_ -and $_.Status -ne 'Stopped' } | ForEach-Object { $_.Name })
-if (Test-Path -LiteralPath $rollbackPath) {
-    if (-not (Test-AdministratorFolder $rollbackPath)) {
-        throw "Others than administrators can change $rollbackPath, so it can't be trusted as the earlier version. Check it and delete it. Nothing was changed."
-    }
-} else {
-    Set-Permission (New-Item -ItemType Directory -Path $unfinishedPath) (New-AdministratorAcl)
-    if (Get-ChildItem -LiteralPath $unfinishedPath -Force) { throw "Somebody else writes to $unfinishedPath. Nothing was changed." }
-    $null = New-Item -ItemType Directory -Path "$unfinishedPath\Files"
-    Copy-PackageFile $InstallPath "$unfinishedPath\Files" @($replaced | Where-Object { Test-Path -LiteralPath (Join-Path $InstallPath $_) -PathType Leaf })
-    [pscustomobject]@{
-        PathName = $service.PathName; StartName = $service.StartName; DisplayName = $service.DisplayName; State = $service.State
-        Dependents = $dependents; CleanupFolders = @(Get-CleanupFolder)
-    } | ConvertTo-Json | Set-Content -LiteralPath "$unfinishedPath\Service.json" -Encoding UTF8
-    Move-Item -LiteralPath $unfinishedPath -Destination $rollbackPath
-}
-
-$earlier = Get-Content -LiteralPath "$rollbackPath\Service.json" -Raw -Encoding UTF8 | ConvertFrom-Json
-$dependents = @(@($earlier.Dependents) + $dependents | Where-Object { $_ } | Sort-Object -Unique)
-$starts = $earlier.State -ne 'Stopped' -and $service.StartMode -ne 'Disabled'
-$isProtected = $false
-try {
-    Stop-Service -Name $ServiceName -Force
-    if ($service.ProcessId) {
-        # The files stay in use until the process is gone.
-        Wait-Process -Id $service.ProcessId -Timeout 60 -ErrorAction SilentlyContinue
-    }
-
-    Copy-PackageFile $packagePath $InstallPath $files
-    foreach ($file in $configFiles) {
-        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $file.Target) -Force
-        Copy-Item -LiteralPath $file.Source -Destination $file.Target
-    }
-
-    if ($protection) { $folders = @(Get-WritableFolder) }
-    if ($ProtectFolder) {
-        $isProtected = $true
-        Protect-InstallFolder $accountSid $folders
-    }
-
-    $null = & $installScript @installer -UpgradeMode -PreserveExistingServiceArguments -Step Registration -Start:$starts
-    if ($starts) { Assert-ServiceRunning }
-
-    # The description and the recovery actions change only now, because the earlier ones can't be read and put back reliably.
-    $null = & $installScript -ServiceName $ServiceName -InstallPath $InstallPath -Step Settings
-} catch {
-    $reason = $_.Exception.Message
-    Write-Warning "The update failed, so the earlier version is put back: $reason"
-    Stop-Service -Name $ServiceName -Force -ErrorAction Continue
-    @($replaced | Where-Object { -not (Test-Path -LiteralPath "$rollbackPath\Files\$_") } | ForEach-Object { Join-Path $InstallPath $_ }) + $result.CreatedConfigFiles |
+function Undo-Update {
+    # Puts back the files and the registration. Returns whether the earlier account still needs its password.
+    [IO.File]::ReadAllLines("$updatePath\Added.txt") | ForEach-Object { Join-Path $InstallPath $_ } |
         Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Remove-Item -LiteralPath $_ -Force }
-    foreach ($folder in @(Get-CleanupFolder | Where-Object { $_ -notin $earlier.CleanupFolders })) {
+    $cleanupFolder = if (Test-Path -LiteralPath $cleanupRecord) { [IO.File]::ReadAllText($cleanupRecord) }
+    foreach ($folder in @($cleanupFolder, "$updatePath\Files") | Where-Object { $_ -and (Test-Path -LiteralPath $_) }) {
         Copy-PackageFile $folder $InstallPath @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($folder.Length + 1) })
-        Remove-Item -LiteralPath $folder -Recurse -Force
     }
-
-    Copy-PackageFile "$rollbackPath\Files" $InstallPath @(Get-ChildItem -LiteralPath "$rollbackPath\Files" -Recurse -File -Force | ForEach-Object { $_.FullName.Substring("$rollbackPath\Files\".Length) })
 
     $arguments = @{ PathName = $earlier.PathName }
     if ($earlier.DisplayName) { $arguments.DisplayName = $earlier.DisplayName }
@@ -459,9 +461,83 @@ try {
 
     $change = Invoke-CimMethod -InputObject $service -MethodName Change -Arguments $arguments
     if ($change.ReturnValue -ne 0) {
-        throw "$reason The files of the earlier version are back, but not the registration of the service $ServiceName (Win32_Service.Change=$($change.ReturnValue)). It is in $rollbackPath\Service.json."
+        throw "The files of the earlier version are back, but not the registration of the service $ServiceName (Win32_Service.Change=$($change.ReturnValue)). It is in $rollbackPath\Service.json."
     }
 
+    if ($cleanupFolder -and (Test-Path -LiteralPath $cleanupFolder)) { Remove-Item -LiteralPath $cleanupFolder -Recurse -Force }
+    Remove-FinishedFolder $updatePath
+    $needsPassword
+}
+
+function Start-Dependent {
+    # In any order, because Windows first starts what a service depends on.
+    foreach ($name in $dependents) {
+        try {
+            Start-Service -Name $name
+        } catch {
+            Write-Warning "The service $name, which depends on $ServiceName, doesn't start again: $($_.Exception.Message)"
+        }
+    }
+}
+
+# .rollback has the registration and state before the update, and in Update the files, from just before they are replaced
+# until they are back. An interrupted update leaves it behind. Only administrators can change it, because it says which
+# program and account the service gets back.
+$rollbackPath = Join-Path $InstallPath '.rollback'
+$updatePath = "$rollbackPath\Update"
+$cleanupRecord = "$updatePath\CleanupFolder.txt"
+if ((Test-Path -LiteralPath $rollbackPath) -and -not (Test-AdministratorFolder $rollbackPath)) {
+    throw "Others than administrators can change $rollbackPath, so it can't be trusted as the earlier version. Check it and delete it. Nothing was changed."
+}
+
+# A configuration that the new version refuses is found before anything stops, unless it is made only now.
+$isConfigMade = $ConfigPath -in $result.CreatedConfigFiles
+if ($protection -and -not $isConfigMade) { $folders = @(Get-WritableFolder) }
+$dependents = @((Get-Service -Name $ServiceName).DependentServices | Where-Object { $_ -and $_.Status -ne 'Stopped' } | ForEach-Object { $_.Name })
+if (-not (Test-Path -LiteralPath $rollbackPath)) {
+    Set-Permission (New-UnfinishedFolder $rollbackPath) (New-AdministratorAcl)
+    [pscustomobject]@{
+        PathName = $service.PathName; StartName = $service.StartName; DisplayName = $service.DisplayName; State = $service.State; Dependents = $dependents
+    } | ConvertTo-Json | Set-Content -LiteralPath "$rollbackPath.unfinished\Service.json" -Encoding UTF8
+    Move-Item -LiteralPath "$rollbackPath.unfinished" -Destination $rollbackPath
+}
+
+$earlier = Get-Content -LiteralPath "$rollbackPath\Service.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$dependents = @(@($earlier.Dependents) + $dependents | Where-Object { $_ } | Sort-Object -Unique)
+$starts = $earlier.State -ne 'Stopped' -and $service.StartMode -ne 'Disabled'
+$isProtected = $false
+try {
+    Stop-ServiceProcess
+    if ($ProtectFolder) {
+        $isProtected = $true
+        Protect-InstallFolder $accountSid $folders
+        Assert-NoLink
+    }
+
+    if (Test-Path -LiteralPath $updatePath) { $null = Undo-Update }
+    Save-EarlierVersion
+    Copy-PackageFile $packagePath $InstallPath $files
+    Copy-MissingConfig
+    if ($protection -and $isConfigMade) {
+        $folders = @(Get-WritableFolder)
+        if ($ProtectFolder) { Protect-InstallFolder $accountSid $folders }
+    }
+
+    $null = & $installScript @installer -UpgradeMode -PreserveExistingServiceArguments -Step Registration -CleanupRecordPath $cleanupRecord -Start:$starts
+    if ($starts) { Assert-ServiceRunning }
+
+    # The description and the recovery actions change only now, because the earlier ones can't be read and put back reliably.
+    $null = & $installScript -ServiceName $ServiceName -InstallPath $InstallPath -Step Settings
+} catch {
+    $reason = $_.Exception.Message
+    Write-Warning "The update failed, so the earlier version is put back: $reason"
+    $needsPassword = $false
+    if (Test-Path -LiteralPath $updatePath) {
+        Stop-ServiceProcess
+        $needsPassword = Undo-Update
+    }
+
+    Remove-MadeConfig
     if ($isProtected) {
         try {
             Protect-InstallFolder (Resolve-AccountSid $earlier.StartName) $folders
@@ -470,7 +546,7 @@ try {
         }
     }
 
-    # The earlier version stays in .rollback until it runs, so that another attempt still knows it.
+    # .rollback stays until the earlier version runs, so that another attempt still knows its state.
     $startCommand = "Start-Service '$(@($ServiceName) + $dependents -join "', '")'"
     if ($needsPassword) {
         throw "$reason The earlier version is back, but the service $ServiceName is stopped and still has the account $Account. Set the account $($earlier.StartName) with its password in services.msc$(if ($starts) { ", then run: $startCommand" })."
@@ -486,12 +562,12 @@ try {
         Start-Dependent
     }
 
-    Remove-Rollback
+    Remove-FinishedFolder $rollbackPath
     throw $reason
 }
 
 if ($starts) { Start-Dependent }
-Remove-Rollback
+Remove-FinishedFolder $rollbackPath
 if ($protection) {
     Write-OpenFolderWarning (@($InstallPath) + $(if ($ConfigPath) { Split-Path -Parent $ConfigPath }) + $folders)
 }

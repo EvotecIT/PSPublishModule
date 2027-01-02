@@ -134,7 +134,15 @@ Set `Publish.Service.FileCleanup` to have `Install-Service.ps1` remove files tha
 
 ## Install and Update a Service From Its Package
 
-`Install-Service.ps1` registers the program beside it. Set `Publish.Service.Deployment` to add `Deploy-Service.ps1`, which also copies the files: unpack the package outside the installation folder and run it there, elevated. Nothing else is needed on the server. Unpack it in a folder that only administrators can change, because its scripts and program run with your rights; nothing from the installation folder does.
+`Install-Service.ps1` registers the program beside it. Set `Publish.Service.Deployment` to add `Deploy-Service.ps1`, which also copies the files: unpack the package outside the installation folder and run it there, elevated. Nothing else is needed on the server. Unpack it in a folder that only administrators can change, because its scripts and program run with your rights.
+
+Nothing is installed into a folder that ordinary users can change, such as one that was just created below `C:\`: they could redirect the files. With `ProtectedFolder`, a new installation closes its folder and `-ProtectFolder` closes the folder of an installed service. Otherwise close it first, give the account of the service the access it needs, and check what is in there:
+
+```powershell
+icacls.exe 'C:\Services\Contoso' /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' 'NT SERVICE\Contoso:(OI)(CI)RX'
+```
+
+A junction or symbolic link in the place of the installation folder, or of a file or folder of the package, is refused as well.
 
 ```json
 "Service": {
@@ -152,12 +160,12 @@ Set `Publish.Service.FileCleanup` to have `Install-Service.ps1` remove files tha
 ```
 
 - **A new service** goes into `InstallPath` (default `%ProgramFiles%\<ServiceName>`) or the folder in `-InstallPath`. Files from `ConfigBootstrap` are copied only when they are missing. When `-ConfigPath` names a file with the same name in another folder, it is made there. The service starts unless a configuration was just made; then the script names the file to edit.
-- **An update** finds the folder of the installed service and keeps its account, start mode, command line, configuration and every file the package doesn't ship. If the new version can't be copied, registered or started, or stops within five seconds, the earlier files and registration come back. The description and the recovery actions change only after the new version has started. Services that depend on this one and were running are started again. An earlier account with a password can't be restored, so the error says what is left to do. An interrupted update leaves a `.rollback` folder in the installation; run the script again to finish it. The folder also stays when the earlier version can't be started again.
+- **An update** finds the folder of the installed service and keeps its account, start mode, command line, configuration and every file the package doesn't ship. If the new version can't be copied, registered or started, or stops within five seconds, the earlier files and registration come back. The description and the recovery actions change only after the new version has started. Services that depend on this one and were running are started again. An earlier account with a password can't be restored, so the error says what is left to do. An interrupted update leaves a `.rollback` folder in the installation. Run the script again, from the same or another package: it first puts the earlier version back and then starts anew, and the service runs again if it ran before. The folder also stays when the earlier version can't be started, or when a process still uses the files; the error says what to do.
 - `-WhatIf` shows what would happen. `-Account` sets the account of a new service or changes it.
 - The script returns the installation folder, the configuration and whether the service is new, so a product's own script can do what remains.
 - Don't use it for a service that an MSI installed: Windows Installer would not know about the new files.
 
-`ProtectedFolder` is off unless you set it. It leaves the folder of a new installation to SYSTEM, administrators and the account of the service, which can read the program and change files only in `WritablePaths` and the folders that `WritablePathsCommand` prints. The command is run from the package as `<program> <arguments> --config <path>`, with the full path of the installed configuration. It prints a full path on each line and exits with 0. Folders beside the program are used in the installation. `ReadAccess` names further accounts that can read the folder. An update leaves permissions alone, and warns when ordinary users can read or change files. `-ProtectFolder` then applies the permissions, and also gives a new `-Account` its access. Folders outside the installation are only named in the warning.
+`ProtectedFolder` is off unless you set it. It leaves the folder of a new installation to SYSTEM, administrators and the account of the service, which can read the program and change files only in `WritablePaths` and the folders that `WritablePathsCommand` prints. The command is run from the package as `<program> <arguments> --config <path>`, with the full path of the installed configuration. It prints a full path on each line and exits with 0. Folders beside the program are used in the installation. `ReadAccess` names further accounts that can read the folder. An update leaves permissions alone, and warns when ordinary users can read files. `-ProtectFolder` then applies the permissions while the service is stopped and before anything is written, and also gives a new `-Account` its access. Folders outside the installation, or behind a link in it, are only named in a warning.
 
 `DelayedAutoStart` registers a new service with a delayed automatic start. Accounts without a password, including `NT SERVICE\<name>`, are used without asking for one.
 
